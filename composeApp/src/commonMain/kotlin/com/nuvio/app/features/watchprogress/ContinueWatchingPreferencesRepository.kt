@@ -202,5 +202,4 @@ object ContinueWatchingPreferencesRepository {
             ),
         )
     }
-
 }
