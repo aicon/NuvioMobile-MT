@@ -1761,11 +1761,8 @@ private suspend fun resolveHomeNextUpCandidate(
             todayIsoDate = todayIsoDate,
             preferFurthestEpisode = preferFurthestEpisode,
             showUnairedNextUp = showUnairedNextUp,
-        )
-        if (action == null) {
-            return HomeNextUpResolutionAttempt.conclusiveNone(imdbAliases)
-        }
-        if (action.resumePositionMs != null) {
+        ) ?: return HomeNextUpResolutionAttempt.conclusiveNone(imdbAliases)
+        if (homeNextUpOffersNothing(action)) {
             return HomeNextUpResolutionAttempt.conclusiveNone(imdbAliases)
         }
         meta.videoForSeriesAction(action) ?: return HomeNextUpResolutionAttempt.conclusiveNone(imdbAliases)

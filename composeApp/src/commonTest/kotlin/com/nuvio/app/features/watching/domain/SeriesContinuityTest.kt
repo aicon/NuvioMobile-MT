@@ -723,6 +723,7 @@ class SeriesContinuityTest {
         assertEquals(1, action.episodeNumber)
         assertEquals("show:1:1", action.videoId)
         assertNull(action.resumePositionMs)
+        assertTrue(action.isWatchAgain)
     }
 
     @Test
@@ -790,6 +791,7 @@ class SeriesContinuityTest {
         assertNotNull(action)
         assertEquals("Next Up • S1E2", action.label)
         assertEquals("show:1:2", action.videoId)
+        assertFalse(action.isWatchAgain)
     }
 
     @Test
