@@ -1,164 +1,171 @@
 package com.nuvio.app.features.simkl
 
-import com.nuvio.app.core.time.parseZonedIsoDateTimeToEpochMs
 import com.nuvio.app.features.tracking.RewatchRunPosition
-import com.nuvio.app.features.tracking.TrackingEpisode
-import com.nuvio.app.features.tracking.TrackingExternalIds
-import com.nuvio.app.features.tracking.TrackingMediaKind
-import com.nuvio.app.features.tracking.TrackingMediaReference
-import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SimklRewatchRunsTest {
     @Test
-    fun `two episodes in a row make a run`() {
-        val runs = runs(
-            session(1 to "2026-09-01T20:00:00Z", 2 to "2026-09-02T20:00:00Z"),
+    fun `always offers the episode after a single rewatch`() {
+        val runs = runsFor(
+            mode = SimklRewatchNextUpMode.ALWAYS,
+            rewatched = listOf(Marked(season = 2, episode = 6)),
         )
 
         assertEquals(1, runs.size)
-        assertEquals("tt2861424", runs.single().contentId)
-        assertEquals(1, runs.single().seasonNumber)
-        assertEquals(2, runs.single().episodeNumber)
-        assertEquals(parseZonedIsoDateTimeToEpochMs("2026-09-02T20:00:00Z"), runs.single().markedAtEpochMs)
+        assertEquals(2, runs.single().seasonNumber)
+        assertEquals(6, runs.single().episodeNumber)
     }
 
     @Test
-    fun `a single rewatched episode is not a run`() {
-        assertTrue(runs(session(4 to "2026-09-02T20:00:00Z")).isEmpty())
-    }
-
-    @Test
-    fun `a skipped episode breaks the run`() {
-        assertTrue(
-            runs(session(1 to "2026-09-01T20:00:00Z", 3 to "2026-09-03T20:00:00Z")).isEmpty(),
+    fun `after two waits for a second consecutive episode`() {
+        val single = runsFor(
+            mode = SimklRewatchNextUpMode.AFTER_TWO,
+            rewatched = listOf(Marked(season = 2, episode = 6)),
         )
+        assertTrue(single.isEmpty(), "one episode on its own is not a run")
+
+        val pair = runsFor(
+            mode = SimklRewatchNextUpMode.AFTER_TWO,
+            rewatched = listOf(
+                Marked(season = 2, episode = 6),
+                Marked(season = 2, episode = 7, watchedAt = NEWER),
+            ),
+        )
+        assertEquals(1, pair.size)
+        assertEquals(7, pair.single().episodeNumber, "the run stands at its last episode")
     }
 
     @Test
-    fun `sessions of the same show join into one run`() {
-        val runs = runs(
-            session(1 to "2026-08-19T19:03:00Z", 2 to "2026-08-21T15:58:00Z"),
-            session(3 to "2026-09-02T21:23:00Z"),
+    fun `never keeps rewatches out of the app entirely`() {
+        val runs = runsFor(
+            mode = SimklRewatchNextUpMode.NEVER,
+            rewatched = listOf(
+                Marked(season = 2, episode = 5),
+                Marked(season = 2, episode = 6),
+                Marked(season = 2, episode = 7, watchedAt = NEWER),
+            ),
+        )
+
+        assertTrue(runs.isEmpty())
+    }
+
+    @Test
+    fun `a gap breaks the run`() {
+        val runs = runsFor(
+            mode = SimklRewatchNextUpMode.AFTER_TWO,
+            rewatched = listOf(
+                Marked(season = 2, episode = 6),
+                Marked(season = 2, episode = 9, watchedAt = NEWER),
+            ),
+        )
+
+        assertTrue(runs.isEmpty(), "episodes that are not consecutive are not a run")
+    }
+
+    @Test
+    fun `the newest rewatch decides which chain is the run`() {
+        // An old pair from season 1 and a single, recent episode from season 3: the run follows the
+        // recent episode, so with Always the season 3 episode is the run.
+        val runs = runsFor(
+            mode = SimklRewatchNextUpMode.ALWAYS,
+            rewatched = listOf(
+                Marked(season = 1, episode = 1, watchedAt = OLD),
+                Marked(season = 1, episode = 2, watchedAt = OLD),
+                Marked(season = 3, episode = 4, watchedAt = NEWER),
+            ),
         )
 
         assertEquals(1, runs.size)
-        assertEquals(3, runs.single().episodeNumber)
-        assertEquals(parseZonedIsoDateTimeToEpochMs("2026-09-02T21:23:00Z"), runs.single().markedAtEpochMs)
+        assertEquals(3, runs.single().seasonNumber)
+        assertEquals(4, runs.single().episodeNumber)
     }
 
     @Test
-    fun `a run stops at the end of a season`() {
+    fun `a canonical row is not a rewatch`() {
+        val rows = listOf(
+            rewatchRow(
+                rewatched = listOf(Marked(season = 2, episode = 6)),
+                isRewatch = false,
+            ),
+        )
+
         assertTrue(
-            runs(
-                session(10 to "2026-09-01T20:00:00Z", season = 1),
-                session(1 to "2026-09-02T20:00:00Z", season = 2),
+            deriveSimklRewatchRuns(
+                entries = rows,
+                animeIdPreference = DEFAULT_SIMKL_ANIME_ID_PREFERENCE,
+                minimumRunEpisodes = SimklRewatchNextUpMode.ALWAYS.minimumRunEpisodes,
             ).isEmpty(),
         )
     }
 
     @Test
-    fun `the canonical row is not a run`() {
-        assertTrue(
-            runs(
-                session(
-                    1 to "2026-09-01T20:00:00Z",
-                    2 to "2026-09-02T20:00:00Z",
-                    isRewatch = false,
-                ),
-            ).isEmpty(),
-        )
+    fun `the default offers every rewatch`() {
+        assertEquals(SimklRewatchNextUpMode.ALWAYS, SimklRewatchNextUpMode.Default)
+        assertEquals(1, SimklRewatchNextUpMode.ALWAYS.minimumRunEpisodes)
+        assertEquals(2, SimklRewatchNextUpMode.AFTER_TWO.minimumRunEpisodes)
+        assertNull(SimklRewatchNextUpMode.NEVER.minimumRunEpisodes)
     }
 
     @Test
-    fun `a run carries every id form of its series`() {
-        val run = runs(session(1 to "2026-09-01T20:00:00Z", 2 to "2026-09-02T20:00:00Z")).single()
-
-        assertEquals(listOf("tt2861424", "imdb:tt2861424", "simkl:12345"), run.matchKeys)
-        assertTrue(run.matches("tt2861424"))
-        assertTrue(run.matches("imdb:tt2861424"))
-        assertTrue(run.matches("simkl:12345"))
-        assertFalse(run.matches("tt0903747"))
-        assertFalse(run.matches(null))
+    fun `a stored mode falls back to always`() {
+        assertEquals(SimklRewatchNextUpMode.ALWAYS, SimklRewatchNextUpMode.fromStorage(null))
+        assertEquals(SimklRewatchNextUpMode.ALWAYS, SimklRewatchNextUpMode.fromStorage(""))
+        assertEquals(SimklRewatchNextUpMode.ALWAYS, SimklRewatchNextUpMode.fromStorage("something-else"))
+        assertEquals(SimklRewatchNextUpMode.AFTER_TWO, SimklRewatchNextUpMode.fromStorage("after_two"))
+        assertEquals(SimklRewatchNextUpMode.NEVER, SimklRewatchNextUpMode.fromStorage("NEVER"))
     }
 
-    @Test
-    fun `the episode a confirmed rewatch landed on is found in the sessions`() {
-        val sessions = listOf(session(1 to "2026-09-01T20:00:00Z", 2 to "2026-09-02T20:00:00Z"))
-
-        assertTrue(sessions.holdsRewatchEpisode(reference(episode = 1)))
-        assertTrue(sessions.holdsRewatchEpisode(reference(episode = 2)))
-    }
-
-    @Test
-    fun `a single rewatched episode still answers for itself`() {
-        val sessions = listOf(session(4 to "2026-09-02T20:00:00Z"))
-
-        assertTrue(sessions.holdsRewatchEpisode(reference(episode = 4)))
-    }
-
-    @Test
-    fun `an episode the sessions do not hold is not found`() {
-        val sessions = listOf(session(1 to "2026-09-01T20:00:00Z", 2 to "2026-09-02T20:00:00Z"))
-
-        assertFalse(sessions.holdsRewatchEpisode(reference(episode = 5)))
-    }
-
-    @Test
-    fun `the sessions of another series do not answer for this one`() {
-        val sessions = listOf(session(1 to "2026-09-01T20:00:00Z", 2 to "2026-09-02T20:00:00Z"))
-
-        assertFalse(sessions.holdsRewatchEpisode(reference(episode = 1, imdb = "tt0903747", simkl = null)))
-    }
-
-    @Test
-    fun `the canonical row does not answer for a rewatch`() {
-        val sessions = listOf(session(1 to "2026-09-01T20:00:00Z", isRewatch = false))
-
-        assertFalse(sessions.holdsRewatchEpisode(reference(episode = 1)))
-    }
-
-    private fun reference(
-        episode: Int,
-        imdb: String? = "tt2861424",
-        simkl: Long? = 12345L,
-    ): TrackingMediaReference = TrackingMediaReference(
-        kind = TrackingMediaKind.SHOW,
-        title = "Rick and Morty",
-        ids = TrackingExternalIds(imdb = imdb, simkl = simkl),
-        episode = TrackingEpisode(season = 1, number = episode),
+    private fun runsFor(
+        mode: SimklRewatchNextUpMode,
+        rewatched: List<Marked>,
+    ): List<RewatchRunPosition> = deriveSimklRewatchRuns(
+        entries = listOf(rewatchRow(rewatched = rewatched, isRewatch = true)),
+        animeIdPreference = DEFAULT_SIMKL_ANIME_ID_PREFERENCE,
+        minimumRunEpisodes = mode.minimumRunEpisodes,
     )
 
-    private fun runs(vararg rows: SimklLibraryEntry): List<RewatchRunPosition> =
-        deriveSimklRewatchRuns(
-            entries = rows.toList(),
-            animeIdPreference = SimklAnimeIdPreference.IMDB,
-        )
-
-    private fun session(
-        vararg episodes: Pair<Int, String>,
-        season: Int = 1,
-        isRewatch: Boolean = true,
+    private fun rewatchRow(
+        rewatched: List<Marked>,
+        isRewatch: Boolean,
     ): SimklLibraryEntry = SimklLibraryEntry(
         mediaType = SimklMediaType.SHOWS,
-        isRewatch = isRewatch,
+        status = SimklListStatus.COMPLETED,
+        lastWatchedAt = rewatched.maxByOrNull(Marked::watchedAt)?.watchedAt,
         show = SimklMedia(
-            title = "Rick and Morty",
-            ids = mapOf(
-                "imdb" to JsonPrimitive("tt2861424"),
-                "simkl" to JsonPrimitive("12345"),
-            ),
+            title = "Dark",
+            year = 2017,
+            ids = mapOf("simkl" to jsonValue("39687"), "imdb" to jsonValue("tt5753856")),
         ),
-        seasons = listOf(
-            SimklSeason(
-                number = season,
-                episodes = episodes.map { (number, watchedAt) ->
-                    SimklEpisode(number = number, watchedAt = watchedAt)
-                },
-            ),
-        ),
+        seasons = rewatched
+            .groupBy(Marked::season)
+            .map { (season, episodes) ->
+                SimklSeason(
+                    number = season,
+                    episodes = episodes.map { marked ->
+                        SimklEpisode(number = marked.episode, watchedAt = marked.watchedAt)
+                    },
+                )
+            },
+        isRewatch = isRewatch,
+        rewatchId = if (isRewatch) 1L else null,
+        rewatchStatus = if (isRewatch) "active" else null,
     )
+
+    private fun jsonValue(value: String): JsonElement = Json.parseToJsonElement("\"$value\"")
+
+    private data class Marked(
+        val season: Int,
+        val episode: Int,
+        val watchedAt: String = OLD,
+    )
+
+    private companion object {
+        const val OLD = "2026-03-01T20:00:00Z"
+        const val NEWER = "2026-08-01T20:00:00Z"
+    }
 }
