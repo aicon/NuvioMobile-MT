@@ -673,8 +673,8 @@
     <string name="library_added_toast">Added to library</string>
     <string name="library_added_to_status">Added to %1$s</string>
     <string name="library_removed_toast">Removed from library</string>
-    <string name="rewatch_prompt_title">Record this viewing as a rewatch in Simkl?</string>
-    <string name="rewatch_prompt_confirm">Record</string>
+    <string name="rewatch_prompt_title">Start a new rewatch in Simkl?</string>
+    <string name="rewatch_prompt_confirm">Start</string>
     <string name="rewatch_prompt_dismiss">No</string>
     <string name="rewatch_notice_recorded">Recorded in Simkl</string>
     <string name="rewatch_notice_declined">Nothing recorded</string>
