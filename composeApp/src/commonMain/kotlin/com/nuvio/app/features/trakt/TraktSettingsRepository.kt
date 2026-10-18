@@ -8,7 +8,6 @@ import com.nuvio.app.features.simkl.DEFAULT_SIMKL_ANIME_ID_PREFERENCE
 import com.nuvio.app.features.simkl.SimklAnimeIdPreference
 import com.nuvio.app.features.simkl.SIMKL_WATCHED_THRESHOLD_DEFAULT_PERCENT
 import com.nuvio.app.features.simkl.SimklRewatchMode
-import com.nuvio.app.features.simkl.SimklRewatchNextUpMode
 import com.nuvio.app.features.simkl.coerceSimklWatchedThresholdPercent
 import com.nuvio.app.features.simkl.SimklRewatchConsentRepository
 import com.nuvio.app.features.tracking.TrackingProviderId
@@ -68,7 +67,6 @@ data class TraktSettingsUiState(
     val ratingSource: TrackingProviderId? = null,
     val simklRewatchMode: SimklRewatchMode = SimklRewatchMode.Default,
     /** How much of a rewatch has to be on the account before it is offered as next up. */
-    val simklRewatchNextUpMode: SimklRewatchNextUpMode = SimklRewatchNextUpMode.Default,
     /** Where a Simkl playback counts as finished, in percent. */
     val simklWatchedThresholdPercent: Int = SIMKL_WATCHED_THRESHOLD_DEFAULT_PERCENT,
 )
@@ -82,7 +80,6 @@ private data class StoredTraktSettings(
     val simklAnimeIdPreference: String? = null,
     val ratingSource: String? = null,
     val simklRewatchMode: String? = null,
-    val simklRewatchNextUpMode: String? = null,
     val simklWatchedThresholdPercent: Int? = null,
 )
 
@@ -185,17 +182,6 @@ object TraktSettingsRepository {
         }
     }
 
-    /**
-     * How much of a rewatch the app offers as next up. The derived runs are refreshed by the caller
-     * through `SimklSyncRepository.refreshRewatchRuns`, which is why this stays a plain setter.
-     */
-    fun setSimklRewatchNextUpMode(mode: SimklRewatchNextUpMode) {
-        ensureLoaded()
-        if (_uiState.value.simklRewatchNextUpMode == mode) return
-        _uiState.value = _uiState.value.copy(simklRewatchNextUpMode = mode)
-        persist()
-    }
-
     private fun loadFromDisk() {
         hasLoaded = true
 
@@ -218,7 +204,6 @@ object TraktSettingsRepository {
                 simklAnimeIdPreference = SimklAnimeIdPreference.fromStorage(stored.simklAnimeIdPreference),
                 ratingSource = TrackingProviderId.fromStorage(stored.ratingSource),
                 simklRewatchMode = SimklRewatchMode.fromStorage(stored.simklRewatchMode),
-                simklRewatchNextUpMode = SimklRewatchNextUpMode.fromStorage(stored.simklRewatchNextUpMode),
                 simklWatchedThresholdPercent = coerceSimklWatchedThresholdPercent(
                     stored.simklWatchedThresholdPercent ?: SIMKL_WATCHED_THRESHOLD_DEFAULT_PERCENT,
                 ),
@@ -239,7 +224,6 @@ object TraktSettingsRepository {
                     simklAnimeIdPreference = state.simklAnimeIdPreference.name,
                     ratingSource = state.ratingSource?.storageId,
                     simklRewatchMode = state.simklRewatchMode.name,
-                    simklRewatchNextUpMode = state.simklRewatchNextUpMode.name,
                     simklWatchedThresholdPercent = state.simklWatchedThresholdPercent,
                 ),
             ),
