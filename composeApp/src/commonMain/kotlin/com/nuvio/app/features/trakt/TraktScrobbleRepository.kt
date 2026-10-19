@@ -99,8 +99,8 @@ internal object TraktScrobbleRepository : TrackingScrobbler {
     private val minSendIntervalMs = 8_000L
     private val progressWindow = 1.5f
     /*
-     * A playback that stops above the bar, resumes and ends again reports two completions. The
-     * player's run id lets the repeat be dropped without touching a later, separate viewing.
+     * A playback that pauses above the bar and ends later reports two completions. The player's run
+     * id lets the repeat be dropped without touching a later, separate viewing.
      */
     private var lastCompletedPlaybackId = 0L
     private val maxStopRetries = 2
@@ -130,8 +130,8 @@ internal object TraktScrobbleRepository : TrackingScrobbler {
         ) {
             return
         }
-        val completesPlayback = action == TrackingScrobbleAction.STOP &&
-            event.progressPercent >= TRACKING_COMPLETION_BAR_PERCENT
+        val completesPlayback = event.progressPercent >= TRACKING_COMPLETION_BAR_PERCENT &&
+            (action == TrackingScrobbleAction.PAUSE || action == TrackingScrobbleAction.STOP)
         if (
             completesPlayback &&
             event.playbackId != 0L &&
