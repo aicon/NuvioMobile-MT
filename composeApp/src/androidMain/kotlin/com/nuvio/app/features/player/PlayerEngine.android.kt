@@ -797,7 +797,7 @@ private fun ExoPlayerSurface(
                     )
                 }
             }
-            latestOnError.value(error.localizedMessage ?: runBlocking { getString(Res.string.player_unable_to_play_stream) })
+            latestOnError.value(runBlocking { error.toDisplayMessage() })
         }
 
         val listener = object : Player.Listener {
@@ -1687,10 +1687,12 @@ private fun LibmpvPlayerSurface(
                                         logLine = logLine,
                                         codecContext = codecContext,
                                         fallback = getString(Res.string.player_unable_to_play_stream),
-                                        httpExplanation = httpCode?.let { code ->
-                                            httpStatusExplanation(code)?.let { getString(it) }.orEmpty()
-                                        }.orEmpty(),
-                                        statusExplanation = "",
+                                        httpExplanation = httpCode?.let { httpStatusExplanationText(it) }.orEmpty(),
+                                        statusExplanation = if (httpCode == null) {
+                                            mpvNonHttpExplanationText(fileError, logLine)
+                                        } else {
+                                            ""
+                                        },
                                     ),
                                 )
                             } else {
@@ -1862,6 +1864,7 @@ private fun LibmpvPlayerSurface(
                 )
                 view.abortStartupLoad()
                 val logLine = errorLog.logLine()
+                val httpCode = mpvHttpStatusCode(logLine)
                 val message = when (step.action) {
                     MpvStartupWatchdogPolicy.Action.SurfaceTimeout ->
                         getString(Res.string.player_error_mpv_unavailable)
@@ -1870,8 +1873,12 @@ private fun LibmpvPlayerSurface(
                         logLine = logLine,
                         codecContext = null,
                         fallback = getString(Res.string.player_unable_to_play_stream),
-                        httpExplanation = "",
-                        statusExplanation = "",
+                        httpExplanation = httpCode?.let { httpStatusExplanationText(it) }.orEmpty(),
+                        statusExplanation = if (httpCode == null) {
+                            mpvNonHttpExplanationText("loading failed", logLine)
+                        } else {
+                            ""
+                        },
                     )
                     MpvStartupWatchdogPolicy.Action.StallTimeout,
                     MpvStartupWatchdogPolicy.Action.AbsoluteTimeout,
@@ -1893,7 +1900,7 @@ private fun LibmpvPlayerSurface(
                                 logLine = logLine,
                                 codecContext = null,
                                 fallback = timeoutText,
-                                httpExplanation = "",
+                                httpExplanation = httpCode?.let { httpStatusExplanationText(it) }.orEmpty(),
                                 statusExplanation = timeoutText,
                             )
                         }
@@ -3704,15 +3711,6 @@ private fun isLoopbackPlaybackSource(value: String): Boolean = runCatching {
         else -> false
     }
 }.getOrDefault(false)
-
-private fun httpStatusExplanation(code: Int): org.jetbrains.compose.resources.StringResource? = when (code) {
-    401, 410 -> Res.string.player_error_stream_expired
-    404 -> Res.string.player_error_stream_removed
-    429 -> Res.string.player_error_stream_rate_limited
-    in 500..599 -> Res.string.player_error_stream_unavailable
-    in 400..499 -> Res.string.player_error_stream_blocked
-    else -> null
-}
 
 private fun diagnosticPlayerMessage(value: String?): String =
     value?.replace('\n', ' ')?.replace('\r', ' ')?.take(160) ?: "none"
