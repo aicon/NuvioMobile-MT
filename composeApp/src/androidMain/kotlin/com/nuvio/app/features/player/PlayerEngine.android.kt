@@ -1557,7 +1557,7 @@ private fun LibmpvPlayerSurface(
                 }
             }
         }
-        val recentErrorLogs = ArrayDeque<String>()
+        val errorLog = MpvErrorLog()
         val observer = object : MPV.EventObserver {
             override fun eventProperty(property: String) {
                 if (property == "sub-text" || property == "sid") view.updateStyledSubtitle()
@@ -1603,7 +1603,6 @@ private fun LibmpvPlayerSurface(
                 when (eventId) {
                     MPV.mpvEvent.MPV_EVENT_START_FILE -> {
                         view.onFileStarted()
-                        synchronized(recentErrorLogs) { recentErrorLogs.clear() }
                         errorLog.clear()
                         startupErrorReported.set(false)
                         Log.i(
@@ -1677,15 +1676,22 @@ private fun LibmpvPlayerSurface(
                                     "mpv_error attempt=${playbackDiagnostics.attempt} " +
                                         "fileError=${diagnosticPlayerMessage(fileError)}",
                                 )
-                                val details = synchronized(recentErrorLogs) { recentErrorLogs.toList() } +
-                                    listOfNotNull(
-                                        fileError?.trim()?.takeIf { it.isNotEmpty() },
-                                        logLine?.takeIf { it.isNotBlank() },
-                                    )
+                                val codecContext = if (httpCode == null) {
+                                    runCatching { mpvCodecContextLine(view.mpv, logLine.orEmpty()) }.getOrNull()
+                                } else {
+                                    null
+                                }
                                 latestOnError.value(
-                                    details.distinct().joinToString("\n").ifEmpty {
-                                        getString(Res.string.player_unable_to_play_stream)
-                                    },
+                                    mpvErrorMessage(
+                                        fileError = fileError,
+                                        logLine = logLine,
+                                        codecContext = codecContext,
+                                        fallback = getString(Res.string.player_unable_to_play_stream),
+                                        httpExplanation = httpCode?.let { code ->
+                                            httpStatusExplanation(code)?.let { getString(it) }.orEmpty()
+                                        }.orEmpty(),
+                                        statusExplanation = "",
+                                    ),
                                 )
                             } else {
                                 latestOnSnapshot.value(snapshot)
@@ -1705,13 +1711,6 @@ private fun LibmpvPlayerSurface(
                     "mpv_log level=$level prefix=${diagnosticPlayerMessage(prefix)} " +
                         "message=${diagnosticPlayerMessage(text)}",
                 )
-                val line = text.trim()
-                if (level <= MPV_LOG_LEVEL_ERROR && line.isNotEmpty() && "://" !in line) {
-                    synchronized(recentErrorLogs) {
-                        recentErrorLogs.addLast("[$prefix] ${line.take(160)}")
-                        while (recentErrorLogs.size > 3) recentErrorLogs.removeFirst()
-                    }
-                }
             }
         }
         view.mpv.addObserver(observer)
@@ -3706,7 +3705,14 @@ private fun isLoopbackPlaybackSource(value: String): Boolean = runCatching {
     }
 }.getOrDefault(false)
 
-private const val MPV_LOG_LEVEL_ERROR = 20
+private fun httpStatusExplanation(code: Int): org.jetbrains.compose.resources.StringResource? = when (code) {
+    401, 410 -> Res.string.player_error_stream_expired
+    404 -> Res.string.player_error_stream_removed
+    429 -> Res.string.player_error_stream_rate_limited
+    in 500..599 -> Res.string.player_error_stream_unavailable
+    in 400..499 -> Res.string.player_error_stream_blocked
+    else -> null
+}
 
 private fun diagnosticPlayerMessage(value: String?): String =
     value?.replace('\n', ' ')?.replace('\r', ' ')?.take(160) ?: "none"
