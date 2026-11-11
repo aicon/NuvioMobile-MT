@@ -63,6 +63,41 @@ internal fun resolveAutoPlaybackEngine(
     return AndroidPlaybackEngine.ExoPlayer
 }
 
+/**
+ * An ExoPlayer failure for AVI, XviD, or DivX must switch to libmpv instead of trying another
+ * source. HDR/Dolby Vision stays on ExoPlayer. A source already on libmpv, or a manual engine
+ * choice this session, keeps the normal source fallback.
+ */
+internal fun legacyContainerPreemptsSourceFallback(
+    currentEngine: AndroidPlaybackEngine?,
+    engineFailoverDisarmed: Boolean,
+    videoId: String?,
+    streamFilename: String?,
+    streamName: String?,
+    streamDescription: String?,
+    contentTitle: String?,
+    genres: List<String>,
+    country: String?,
+    streamUrl: String?,
+    responseContentType: String?,
+    responseContentDisposition: String?,
+): Boolean {
+    if (engineFailoverDisarmed || currentEngine == AndroidPlaybackEngine.Libmpv) return false
+    return resolveAutoPlaybackEngine(
+        playbackEngineSetting = AndroidPlaybackEngine.ExoPlayer,
+        videoId = videoId,
+        streamFilename = streamFilename,
+        streamName = streamName,
+        streamDescription = streamDescription,
+        contentTitle = contentTitle,
+        genres = genres,
+        country = country,
+        streamUrl = streamUrl,
+        responseContentType = responseContentType,
+        responseContentDisposition = responseContentDisposition,
+    ) == AndroidPlaybackEngine.Libmpv
+}
+
 // Whole words only. "HDRip" and "DVDRip" stay inside one word, so they are not HDR or Dolby Vision.
 private val HDR_OR_DOLBY_VISION_REGEX = Regex("""(?i)\b(hdr|hdr10\+?|dv|dolby\s*vision)\b""")
 

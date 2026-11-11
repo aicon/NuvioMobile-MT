@@ -345,6 +345,80 @@ class AutoPlaybackEngineResolverTest {
     }
 
     @Test
+    fun aviExoFailureDoesNotFallThroughToAnotherSource() {
+        assertTrue(
+            legacyContainerPreemptsSourceFallback(
+                currentEngine = AndroidPlaybackEngine.ExoPlayer,
+                engineFailoverDisarmed = false,
+                videoId = null,
+                streamFilename = playbackSourceFilename(
+                    torrentFilename = null,
+                    sourceFilename = null,
+                    clientResolveFilename = "Movie.XviD.avi",
+                    subtitleExtrasFilename = null,
+                    sourceUrl = "https://debrid.example/download?token=abc",
+                ),
+                streamName = null,
+                streamDescription = null,
+                contentTitle = "Movie",
+                genres = emptyList(),
+                country = null,
+                streamUrl = "https://debrid.example/download?token=abc",
+                responseContentType = "video/x-msvideo",
+                responseContentDisposition = "attachment; filename=\"film.avi\"",
+            ),
+        )
+        assertFalse(
+            legacyContainerPreemptsSourceFallback(
+                currentEngine = AndroidPlaybackEngine.Libmpv,
+                engineFailoverDisarmed = false,
+                videoId = null,
+                streamFilename = "Movie.avi",
+                streamName = null,
+                streamDescription = null,
+                contentTitle = null,
+                genres = emptyList(),
+                country = null,
+                streamUrl = null,
+                responseContentType = null,
+                responseContentDisposition = null,
+            ),
+        )
+        assertFalse(
+            legacyContainerPreemptsSourceFallback(
+                currentEngine = AndroidPlaybackEngine.ExoPlayer,
+                engineFailoverDisarmed = true,
+                videoId = null,
+                streamFilename = "Movie.avi",
+                streamName = null,
+                streamDescription = null,
+                contentTitle = null,
+                genres = emptyList(),
+                country = null,
+                streamUrl = null,
+                responseContentType = null,
+                responseContentDisposition = null,
+            ),
+        )
+        assertFalse(
+            legacyContainerPreemptsSourceFallback(
+                currentEngine = AndroidPlaybackEngine.ExoPlayer,
+                engineFailoverDisarmed = false,
+                videoId = "kitsu:1",
+                streamFilename = "Show.mkv",
+                streamName = null,
+                streamDescription = null,
+                contentTitle = "HDR10",
+                genres = listOf("Anime"),
+                country = null,
+                streamUrl = null,
+                responseContentType = "video/mp4",
+                responseContentDisposition = null,
+            ),
+        )
+    }
+
+    @Test
     fun savedExoPlayerYieldsToLibmpvForAviUnlessHdr() {
         assertEquals(
             AndroidPlaybackEngine.Libmpv,
