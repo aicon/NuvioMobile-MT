@@ -111,6 +111,7 @@ private fun AddonsPageHeader(
     showInstalledEmpty: Boolean = false,
 ) {
     val uiState by AddonRepository.uiState.collectAsStateWithLifecycle()
+    val pendingTrackingConsent by AddonRepository.pendingTrackingConsent.collectAsStateWithLifecycle()
     val coroutineScope = rememberCoroutineScope()
     var addonUrl by rememberSaveable { mutableStateOf("") }
     var formMessage by rememberSaveable { mutableStateOf<String?>(null) }
@@ -153,6 +154,11 @@ private fun AddonsPageHeader(
                             AddonInstallModalState.Success(result.manifest.name)
                         }
 
+                        is AddAddonResult.TrackingConsentRequired -> {
+                            AddonRepository.requestTrackingConsent(result.manifest)
+                            null
+                        }
+
                         is AddAddonResult.Error -> {
                             AddonInstallModalState.Error(result.message)
                         }
@@ -165,6 +171,29 @@ private fun AddonsPageHeader(
         if (showInstalledEmpty) {
             EmptyStateCard(usePersonalMediaCopy = usePersonalMediaCopy)
         }
+    }
+
+    val trackingConsentManifest = pendingTrackingConsent
+    if (trackingConsentManifest != null) {
+        TrackingAddonConsentDialog(
+            manifest = trackingConsentManifest,
+            onInstall = {
+                installModalState = AddonInstallModalState.Checking
+                coroutineScope.launch {
+                    installModalState = when (val result = AddonRepository.installWithTrackingConsent(trackingConsentManifest)) {
+                        is AddAddonResult.Success -> {
+                            addonUrl = ""
+                            AddonInstallModalState.Success(result.manifest.name)
+                        }
+
+                        is AddAddonResult.TrackingConsentRequired -> null
+
+                        is AddAddonResult.Error -> AddonInstallModalState.Error(result.message)
+                    }
+                }
+            },
+            onDismiss = AddonRepository::dismissTrackingConsent,
+        )
     }
 
     val modalState = installModalState
