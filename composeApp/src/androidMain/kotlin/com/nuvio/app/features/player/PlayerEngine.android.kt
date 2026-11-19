@@ -33,7 +33,9 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
+import com.nuvio.app.core.auth.findCause
 import com.nuvio.app.features.streams.redactedForLogs
+import com.nuvio.app.features.usenet.UsenetPlayback
 import kotlinx.coroutines.runBlocking
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.getString
@@ -53,6 +55,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.decoder.ffmpeg.FfmpegAudioRenderer
 import androidx.media3.exoplayer.drm.DrmSessionManagerProvider
@@ -778,6 +781,18 @@ private fun ExoPlayerSurface(
                 decoderPriorityOverride = DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER
                 latestOnError.value(null)
                 return
+            }
+            val responseException = error.findCause<HttpDataSource.InvalidResponseCodeException>()
+            if (responseException != null) {
+                // The Usenet engine answers a stream it gave up on with 410 Gone and names why.
+                // A release that lost its articles is remembered as unplayable.
+                val usenetFailure = UsenetPlayback.failureKind(responseException.headerFields)
+                if (usenetFailure != null) {
+                    UsenetPlayback.onPlaybackFailure(
+                        responseException.dataSpec.uri.toString(),
+                        usenetFailure,
+                    )
+                }
             }
             latestOnError.value(error.localizedMessage ?: runBlocking { getString(Res.string.player_unable_to_play_stream) })
         }
