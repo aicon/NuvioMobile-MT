@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
@@ -62,6 +63,9 @@ import com.nuvio.app.core.ui.NuvioSurfaceCard
 import com.nuvio.app.core.ui.nuvio
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.*
+import com.nuvio.app.features.usenet.UsenetNoticeDialog
+import com.nuvio.app.features.usenet.UsenetRepository
+import com.nuvio.app.features.usenet.UsenetSourceConfiguration
 import org.jetbrains.compose.resources.stringResource
 import sh.calvin.reorderable.ReorderableCollectionItemScope
 
@@ -89,7 +93,10 @@ fun AddonsScreen(
 
 internal fun LazyListScope.addonsPageContent(rows: List<AddonListRow>) {
     item(key = ADDONS_PAGE_HEADER_KEY) {
-        AddonsPageHeader(modifier = Modifier.fillMaxWidth())
+        AddonsPageHeader(
+            modifier = Modifier.fillMaxWidth(),
+            showInstalledEmpty = rows.isEmpty(),
+        )
     }
     items(rows, key = { it.reorderKey }) { row ->
         AddonListRowItem(row)
@@ -101,6 +108,7 @@ private const val ADDONS_PAGE_HEADER_KEY = "addons-page-header"
 @Composable
 private fun AddonsPageHeader(
     modifier: Modifier = Modifier,
+    showInstalledEmpty: Boolean = false,
 ) {
     val uiState by AddonRepository.uiState.collectAsStateWithLifecycle()
     val coroutineScope = rememberCoroutineScope()
@@ -154,7 +162,7 @@ private fun AddonsPageHeader(
         )
 
         SectionHeader(stringResource(Res.string.addons_section_installed))
-        if (uiState.addons.isEmpty()) {
+        if (showInstalledEmpty) {
             EmptyStateCard(usePersonalMediaCopy = usePersonalMediaCopy)
         }
     }
@@ -221,6 +229,12 @@ private fun AddonListRowCard(
             modifier = cardModifier,
             compact = compact,
         )
+        is AddonListRow.BuiltInUsenet -> BuiltInUsenetAddonRow(
+            sources = row.sources,
+            dragHandleScope = dragHandleScope,
+            modifier = cardModifier,
+            compact = compact,
+        )
     }
 }
 
@@ -276,6 +290,100 @@ private fun InstalledAddonRow(
             },
             onDismiss = { confirmDeletion = false },
         )
+    }
+}
+
+@Composable
+private fun BuiltInUsenetAddonRow(
+    sources: UsenetSourceConfiguration,
+    dragHandleScope: ReorderableCollectionItemScope?,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+) {
+    var showUsenetNotice by remember { mutableStateOf(false) }
+    BuiltInUsenetAddonCard(
+        enabled = sources.enabled,
+        dragHandleScope = dragHandleScope,
+        modifier = modifier,
+        compact = compact,
+        onEnabledChange = { enabled ->
+            if (enabled && !sources.firstUseAccepted) {
+                showUsenetNotice = true
+            } else {
+                UsenetRepository.updateSources { it.copy(enabled = enabled) }
+            }
+        },
+    )
+
+    if (showUsenetNotice) {
+        UsenetNoticeDialog(
+            onTurnOn = {
+                showUsenetNotice = false
+                UsenetRepository.updateSources { it.copy(enabled = true, firstUseAccepted = true) }
+            },
+            onDismiss = { showUsenetNotice = false },
+        )
+    }
+}
+
+@Composable
+private fun BuiltInUsenetAddonCard(
+    enabled: Boolean,
+    dragHandleScope: ReorderableCollectionItemScope?,
+    onEnabledChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+) {
+    NuvioSurfaceCard(modifier = modifier) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+        ) {
+            AddonIconBadge(imageUrl = null, icon = Icons.Rounded.Dns, tint = Color(0xFF71BDE8))
+            Spacer(modifier = Modifier.width(16.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(Res.string.usenet_builtin_addon_title),
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = stringResource(Res.string.usenet_builtin_addon_desc),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Switch(
+                checked = enabled,
+                onCheckedChange = onEnabledChange,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                    checkedTrackColor = MaterialTheme.colorScheme.primary,
+                    uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    uncheckedTrackColor = MaterialTheme.colorScheme.outlineVariant,
+                ),
+            )
+        }
+        if (dragHandleScope != null) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AddonDragHandle(dragHandleScope)
+            }
+        }
+        if (!compact) {
+            Spacer(modifier = Modifier.height(12.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            Spacer(modifier = Modifier.height(18.dp))
+            NuvioInfoBadge(
+                text = stringResource(if (enabled) Res.string.addons_badge_active else Res.string.addons_badge_disabled),
+            )
+        }
     }
 }
 
@@ -607,6 +715,80 @@ private fun InstalledAddonCard(
                 }
             }
         }
+    }
+}
+
+/** Built-in Usenet among the addons: its place sets where its results are listed. It has nothing to remove. */
+@Composable
+private fun BuiltInUsenetAddonCard(
+    enabled: Boolean,
+    onMoveUpClick: (() -> Unit)?,
+    onMoveDownClick: (() -> Unit)?,
+    onEnabledChange: (Boolean) -> Unit,
+) {
+    NuvioSurfaceCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+        ) {
+            AddonIconBadge(imageUrl = null, icon = Icons.Rounded.Dns, tint = Color(0xFF71BDE8))
+            Spacer(modifier = Modifier.width(16.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(Res.string.usenet_builtin_addon_title),
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = stringResource(Res.string.usenet_builtin_addon_desc),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Switch(
+                checked = enabled,
+                onCheckedChange = onEnabledChange,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                    checkedTrackColor = MaterialTheme.colorScheme.primary,
+                    uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    uncheckedTrackColor = MaterialTheme.colorScheme.outlineVariant,
+                ),
+            )
+        }
+        if (onMoveUpClick != null || onMoveDownClick != null) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                onMoveUpClick?.let { onMoveUp ->
+                    NuvioIconActionButton(
+                        icon = Icons.Rounded.ArrowUpward,
+                        contentDescription = stringResource(Res.string.addons_move_up),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        onClick = onMoveUp,
+                    )
+                }
+                onMoveDownClick?.let { onMoveDown ->
+                    NuvioIconActionButton(
+                        icon = Icons.Rounded.ArrowDownward,
+                        contentDescription = stringResource(Res.string.addons_move_down),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        onClick = onMoveDown,
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+        Spacer(modifier = Modifier.height(18.dp))
+        NuvioInfoBadge(
+            text = stringResource(if (enabled) Res.string.addons_badge_active else Res.string.addons_badge_disabled),
+        )
     }
 }
 
