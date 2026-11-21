@@ -74,7 +74,7 @@ internal object UsenetXml {
                         require(open.isNotEmpty()) { "CDATA outside the root element" }
                         val end = text.indexOf("]]>", i + 9)
                         require(end >= 0) { "Unterminated CDATA section" }
-                        open.last().nodes += text.substring(i + 9, end).replace("\r\n", "\n").replace('\r', '\n')
+                        open.last().nodes += text.substring(i + 9, end)
                         i = end + 3
                     }
                     text.startsWith("<!", i) -> throw IllegalArgumentException("Document types are not accepted")
@@ -129,7 +129,8 @@ internal object UsenetXml {
                         val end = text.indexOf(quote, i + 1)
                         require(end >= 0) { "Unterminated attribute value" }
                         require(text.indexOf('<', i + 1).let { it < 0 || it > end }) { "Invalid attribute value" }
-                        attributes[attribute] = decode(text, i + 1, end, attribute = true)
+                        // Attribute-value normalization: line breaks and tabs read as spaces.
+                        attributes[attribute] = decode(text, i + 1, end).replace('\t', ' ').replace('\n', ' ').replace('\r', ' ')
                         i = end + 1
                     }
                 }
@@ -148,25 +149,16 @@ internal object UsenetXml {
         }
     }
 
-    /**
-     * [text] from [start] to [end] with its character and predefined entity references replaced.
-     * Written line breaks read as one line feed, and in an [attribute] value as one space, as do
-     * written tabs; a referenced line feed or tab (&#10;, &#9;) stays one.
-     */
-    private fun decode(text: String, start: Int, end: Int, attribute: Boolean = false): String {
-        fun has(char: Char) = text.indexOf(char, start).let { it in start until end }
-        if (!has('&') && !has('\r') && !(attribute && (has('\n') || has('\t')))) return text.substring(start, end)
+    /** [text] from [start] to [end] with its character and predefined entity references replaced. */
+    private fun decode(text: String, start: Int, end: Int): String {
+        val amp = text.indexOf('&', start)
+        if (amp < 0 || amp >= end) return text.substring(start, end).replace("\r\n", "\n")
         val out = StringBuilder(end - start)
         var i = start
         while (i < end) {
             val c = text[i]
-            if (c == '\r') {
-                out.append(if (attribute) ' ' else '\n')
-                i += if (i + 1 < end && text[i + 1] == '\n') 2 else 1
-                continue
-            }
             if (c != '&') {
-                out.append(if (attribute && (c == '\n' || c == '\t')) ' ' else c)
+                out.append(c)
                 i++
                 continue
             }
@@ -189,7 +181,7 @@ internal object UsenetXml {
             }
             i = semicolon + 1
         }
-        return out.toString()
+        return out.toString().replace("\r\n", "\n")
     }
 
     private fun appendCodePoint(out: StringBuilder, codePoint: Int) {
