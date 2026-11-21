@@ -1,6 +1,5 @@
 package com.nuvio.app.features.usenet
 
-import com.nuvio.app.features.debrid.DebridSettingsRepository
 import com.nuvio.app.features.streams.AddonStreamGroup
 import com.nuvio.app.features.streams.StreamBadgeSettingsRepository
 import com.nuvio.app.features.streams.StreamItem
@@ -49,8 +48,7 @@ internal actual object UsenetPlatform {
     private val service by lazy {
         BuiltInUsenetService(client, unplayable = unplayable, labels = ::localizedLabels, stats = sourceStats,
             catalog = AppUsenetCatalogSource,
-            sizeBadges = { withContext(Dispatchers.Main) { StreamBadgeSettingsRepository.showFileSizeBadgesSnapshot() } },
-            streamTemplates = { withContext(Dispatchers.Main) { DebridSettingsRepository.snapshot() } })
+            sizeBadges = { withContext(Dispatchers.Main) { StreamBadgeSettingsRepository.showFileSizeBadgesSnapshot() } })
     }
     private val sidecar by lazy {
         UsenetSidecar(IosUsenetEngineHost(), { UsenetRepository.engineSettings() }, unplayable, sourceStats)
@@ -244,9 +242,9 @@ internal actual object UsenetPlatform {
     actual fun resetStats() = sourceStats.reset()
 
     actual fun previewRanking(profile: StreamRankingProfile, samples: List<RankingSample>, mediaType: String): RankingPreview? {
-        // Indexer names sort by their priority, as the indexers of real results do; equal priorities tie.
-        val indexerOrder = UsenetRepository.sources().indexers.groupBy { it.name.lowercase() }
-            .mapValues { (_, entries) -> entries.minOf { it.priority } }
+        // Indexer names sort by their priority, as the indexers of real results do.
+        val indexerOrder = UsenetRepository.sources().indexers.sortedBy { it.priority }
+            .mapIndexed { index, indexer -> indexer.name.lowercase() to index }.toMap()
         return RankingPreviewer.preview(profile, samples, mediaType, indexerOrder)
     }
 

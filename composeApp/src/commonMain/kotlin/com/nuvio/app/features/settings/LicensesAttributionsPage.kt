@@ -48,7 +48,7 @@ private const val PremiumizeUrl = "https://www.premiumize.me"
 private const val TorboxUrl = "https://torbox.app"
 private const val MdbListUrl = "https://mdblist.com"
 private const val IntroDbUrl = "https://introdb.app/"
-private const val NuvioRepositoryUrl = "https://github.com/aicon/NuvioMobile-MT"
+private const val NuvioRepositoryUrl = "https://github.com/NuvioMedia/NuvioMobile"
 private const val MpvKitUrl = "https://github.com/mpvkit/MPVKit"
 private const val ApacheLicenseUrl = "https://www.apache.org/licenses/LICENSE-2.0"
 private const val SherpaOnnxUrl = "https://github.com/k2-fsa/sherpa-onnx"
@@ -133,19 +133,7 @@ private fun LicensesAttributionsBody(
             title = stringResource(Res.string.settings_licenses_attributions_section_playback),
             isTablet = isTablet,
         ) {
-            val items = buildList {
-                addAll(platformLicenseItems())
-                if (UsenetRepository.isSupported) {
-                    add(
-                        LicenseItem(
-                            titleRes = Res.string.settings_licenses_attributions_usenet_title,
-                            bodyRes = Res.string.settings_licenses_attributions_usenet_body,
-                            licenseRes = Res.string.settings_licenses_attributions_usenet_license,
-                            link = UsenetEngineUrl,
-                        ),
-                    )
-                }
-            }
+            val items = platformLicenseItems()
             items.forEachIndexed { index, item ->
                 LicenseRow(
                     item = item,
@@ -154,6 +142,23 @@ private fun LicensesAttributionsBody(
                 if (index != items.lastIndex) {
                     PlainStackDivider()
                 }
+            }
+            if (UsenetRepository.isSupported) {
+                PlainStackDivider()
+                LicenseRow(
+                    item = LicenseItem(
+                        titleRes = Res.string.settings_licenses_attributions_usenet_title,
+                        // iOS links the engine into the app instead of starting it.
+                        bodyRes = if (isIos) {
+                            Res.string.settings_licenses_attributions_usenet_body_ios
+                        } else {
+                            Res.string.settings_licenses_attributions_usenet_body
+                        },
+                        licenseRes = Res.string.settings_licenses_attributions_usenet_license,
+                        link = UsenetEngineUrl,
+                    ),
+                    isTablet = isTablet,
+                )
             }
         }
 
