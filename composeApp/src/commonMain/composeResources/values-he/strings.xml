@@ -202,7 +202,6 @@
     <string name="compose_player_panel_sources">מקורות</string>
     <string name="compose_player_playback_error">שגיאת הפעלה</string>
     <string name="compose_player_playing">מנגן</string>
-    <string name="compose_player_fetch_subtitles">הקש כדי למשוך כתוביות</string>
     <string name="compose_player_go_back">חזרה</string>
     <string name="compose_player_reload">טען מחדש</string>
     <string name="compose_player_reset">אפס</string>
