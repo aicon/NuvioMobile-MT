@@ -303,7 +303,6 @@ object SimklSyncRepository : TrackingProfileStore {
             val runs = runCatching {
                 deriveSimklRewatchRuns(
                     entries = runningSessions,
-                    animeIdPreference = TrackingSettingsRepository.uiState.value.simklAnimeIdPreference,
                     offerRuns = TrackingSettingsRepository.uiState.value.simklRewatchMode != SimklRewatchMode.OFF,
                 )
             }.getOrElse { error ->
@@ -347,7 +346,6 @@ object SimklSyncRepository : TrackingProfileStore {
             val runs = runCatching {
                 deriveSimklRewatchRuns(
                     entries = sessions,
-                    animeIdPreference = settings.simklAnimeIdPreference,
                     offerRuns = settings.simklRewatchMode != SimklRewatchMode.OFF,
                 )
             }.getOrElse { error ->
