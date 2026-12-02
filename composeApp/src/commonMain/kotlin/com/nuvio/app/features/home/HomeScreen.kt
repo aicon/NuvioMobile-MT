@@ -14,6 +14,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableLongStateOf
@@ -423,10 +424,14 @@ fun HomeScreen(
     var processedNextUpContentIds by remember(activeProfileId, effectiveWatchProgressSource) {
         mutableStateOf<Set<String>>(emptySet())
     }
+    var settledNextUpSeeds by remember(activeProfileId, effectiveWatchProgressSource) {
+        mutableStateOf<Map<String, Pair<Int, Int>>>(emptyMap())
+    }
 
     LaunchedEffect(activeProfileId, effectiveWatchProgressSource, cwCacheGeneration) {
         nextUpItemsBySeries = emptyMap()
         processedNextUpContentIds = emptySet()
+        settledNextUpSeeds = emptyMap()
     }
 
     var cachedSnapshots by remember(activeProfileId, effectiveWatchProgressSource, cwCacheGeneration) {
@@ -624,11 +629,36 @@ fun HomeScreen(
         }
     }.collectAsStateWithLifecycle(initialValue = com.nuvio.app.core.poster.CustomPosterUrlRepository.patternForScreen(com.nuvio.app.core.poster.CustomPosterScreen.CONTINUE_WATCHING))
 
+    val shownContinueWatchingItems = remember(activeProfileId, effectiveWatchProgressSource) {
+        ShownContinueWatchingItems()
+    }
+    val awaitingNextUpItems = remember(
+        visibleContinueWatchingEntries,
+        effectivNextUpItems,
+        completedSeriesCandidates,
+        settledNextUpSeeds,
+        dismissedNextUpKeys,
+        watchProgressUiState.hiddenContentIds,
+    ) {
+        continueWatchingCardsAwaitingNextUp(
+            shownItems = shownContinueWatchingItems.items,
+            placedContentIds = visibleContinueWatchingEntries.mapTo(mutableSetOf()) { it.parentMetaId } +
+                effectivNextUpItems.keys,
+            pendingSeeds = completedSeriesCandidates.nextUpSeeds()
+                .filter { (contentId, seed) -> settledNextUpSeeds[contentId] != seed },
+            dismissedNextUpKeys = dismissedNextUpKeys,
+            hiddenContentIds = watchProgressUiState.hiddenContentIds,
+        ).associate { item ->
+            item.parentMetaId to ((latestCompletedAtBySeries[item.parentMetaId] ?: 0L) to item)
+        }
+    }
+
     val allContinueWatchingItems = remember(
         visibleContinueWatchingEntries,
         cachedInProgressItems,
         effectivNextUpItems,
         libraryPremiereItems,
+        awaitingNextUpItems,
         nextUpSuppressedSeriesIds,
         continueWatchingPreferences.sortMode,
         cloudLibraryUiState,
@@ -638,7 +668,7 @@ fun HomeScreen(
         buildHomeContinueWatchingItems(
             visibleEntries = visibleContinueWatchingEntries,
             cachedInProgressByProgressKey = cachedInProgressItems,
-            nextUpItemsBySeries = effectivNextUpItems.withLibraryPremieres(
+            nextUpItemsBySeries = (awaitingNextUpItems + effectivNextUpItems).withLibraryPremieres(
                 premieres = libraryPremiereItems,
                 imdbIdByContentId = learnedNextUpImdbIds,
                 suppressedSeriesIds = nextUpSuppressedSeriesIds,
@@ -651,6 +681,9 @@ fun HomeScreen(
         ).let { items ->
             items.withCustomPosterUrls(cwPosterPattern)
         }
+    }
+    SideEffect {
+        shownContinueWatchingItems.items = allContinueWatchingItems
     }
     val shuffleCandidates = remember(completedSeriesCandidates, dismissedNextUpKeys) {
         completedSeriesCandidates.filter { candidate ->
@@ -772,6 +805,7 @@ fun HomeScreen(
         if (completedSeriesCandidates.isEmpty()) {
             nextUpItemsBySeries = emptyMap()
             processedNextUpContentIds = emptySet()
+            settledNextUpSeeds = emptyMap()
             saveContinueWatchingSnapshots(
                 profileId = activeProfileId,
                 source = effectiveWatchProgressSource,
@@ -815,6 +849,7 @@ fun HomeScreen(
                 withContext(Dispatchers.Main) {
                     nextUpItemsBySeries = cachedResults
                     processedNextUpContentIds = cachedResolvedNextUpItems.keys
+                    settledNextUpSeeds = completedSeriesCandidates.nextUpSeeds()
                 }
                 saveContinueWatchingSnapshots(
                     profileId = activeProfileId,
@@ -928,6 +963,7 @@ fun HomeScreen(
                         withContext(Dispatchers.Main) {
                             nextUpItemsBySeries = progressiveResults
                             processedNextUpContentIds = conclusiveContentIds
+                            settledNextUpSeeds = completedSeriesCandidates.nextUpSeeds(conclusiveContentIds)
                         }
                         saveContinueWatchingSnapshots(
                             profileId = activeProfileId,
@@ -956,6 +992,7 @@ fun HomeScreen(
             withContext(Dispatchers.Main) {
                 nextUpItemsBySeries = results
                 processedNextUpContentIds = conclusiveContentIds
+                settledNextUpSeeds = (completedSeriesCandidates - deferredResolutionCandidates.toSet()).nextUpSeeds()
             }
 
             saveContinueWatchingSnapshots(
@@ -983,6 +1020,7 @@ fun HomeScreen(
                 withContext(Dispatchers.Main) {
                     nextUpItemsBySeries = deferredResults
                     processedNextUpContentIds = deferredConclusiveContentIds
+                    settledNextUpSeeds = completedSeriesCandidates.nextUpSeeds()
                 }
                 saveContinueWatchingSnapshots(
                     profileId = activeProfileId,
@@ -1660,6 +1698,40 @@ internal fun withoutLiveRewatchDismissals(
 
 /** The content type the catalogue uses for series, which is what the next-up resolver fetches by. */
 private const val SERIES_CONTENT_TYPE = "series"
+
+internal class ShownContinueWatchingItems {
+    var items: List<ContinueWatchingItem> = emptyList()
+}
+
+internal fun List<CompletedSeriesCandidate>.nextUpSeeds(
+    contentIds: Set<String>? = null,
+): Map<String, Pair<Int, Int>> =
+    asSequence()
+        .filter { candidate -> contentIds == null || candidate.content.id in contentIds }
+        .distinctBy { candidate -> candidate.content.id }
+        .associate { candidate -> candidate.content.id to (candidate.seasonNumber to candidate.episodeNumber) }
+
+internal fun continueWatchingCardsAwaitingNextUp(
+    shownItems: List<ContinueWatchingItem>,
+    placedContentIds: Set<String>,
+    pendingSeeds: Map<String, Pair<Int, Int>>,
+    dismissedNextUpKeys: Set<String>,
+    hiddenContentIds: Set<String>,
+): List<ContinueWatchingItem> = shownItems.filter { item ->
+    val contentId = item.parentMetaId
+    contentId !in placedContentIds &&
+        contentId in pendingSeeds &&
+        contentId !in hiddenContentIds &&
+        (
+            !item.isNextUp ||
+                !isNextUpDismissed(
+                    contentId = contentId,
+                    seasonNumber = item.nextUpSeedSeasonNumber,
+                    episodeNumber = item.nextUpSeedEpisodeNumber,
+                    dismissedNextUpKeys = dismissedNextUpKeys,
+                )
+            )
+}
 
 internal fun filterNextUpItemsByCurrentSeeds(
     nextUpItemsBySeries: Map<String, Pair<Long, ContinueWatchingItem>>,
