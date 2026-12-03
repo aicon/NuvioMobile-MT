@@ -80,6 +80,7 @@ import com.nuvio.app.features.details.SeasonViewMode
 import com.nuvio.app.features.details.SeasonViewModeStorage
 import com.nuvio.app.features.details.formatRuntimeFromMinutes
 import com.nuvio.app.features.details.groupedEpisodesForDisplay
+import com.nuvio.app.features.details.normalizeSeasonNumber
 import com.nuvio.app.features.details.preferredEpisodeNumberForSeason
 import com.nuvio.app.features.details.seasonSortKey
 import com.nuvio.app.features.watchprogress.WatchProgressEntry
@@ -104,6 +105,7 @@ fun DetailSeriesContent(
     horizontalScrollPadding: Dp = 0.dp,
     preferredSeasonNumber: Int? = null,
     preferredEpisodeNumber: Int? = null,
+    focusedEpisode: MetaVideo? = null,
     episodeCardStyle: MetaEpisodeCardStyle = MetaEpisodeCardStyle.Horizontal,
     progressByVideoId: Map<String, WatchProgressEntry> = emptyMap(),
     watchedKeys: Set<String> = emptySet(),
@@ -166,7 +168,8 @@ fun DetailSeriesContent(
     }
 
     val seasons = groupedEpisodes.keys.sortedBy(::seasonSortKey)
-    val defaultSeason = preferredSeasonNumber
+    val focusedSeason = focusedEpisode?.let { normalizeSeasonNumber(it.season) }
+    val defaultSeason = (focusedSeason ?: preferredSeasonNumber)
         ?.takeIf { it in groupedEpisodes }
         ?: seasons.first()
     var selectedSeasonOverride by rememberSaveable(meta.id) { mutableStateOf<Int?>(null) }
@@ -232,6 +235,7 @@ fun DetailSeriesContent(
                             episodeRatingsVisibility = episodeRatingsVisibility,
                             rewatchedEpisodes = rewatchedEpisodes,
                             blurUnwatchedEpisodes = blurUnwatchedEpisodes,
+                            focusedEpisode = focusedEpisode?.takeIf { seasonForContent == focusedSeason },
                             preferredEpisodeNumber = preferredEpisodeNumberForSeason(
                                 displayedSeasonNumber = seasonForContent,
                                 preferredSeasonNumber = preferredSeasonNumber,
@@ -718,6 +722,7 @@ private fun EpisodeHorizontalRow(
     blurUnwatchedEpisodes: Boolean,
     rewatchedEpisodes: Set<Pair<Int, Int>> = emptySet(),
     preferredEpisodeNumber: Int? = null,
+    focusedEpisode: MetaVideo?,
     onEpisodeClick: ((MetaVideo) -> Unit)?,
     onEpisodeLongPress: ((MetaVideo) -> Unit)?,
 ) {
@@ -725,12 +730,12 @@ private fun EpisodeHorizontalRow(
     val listState = rememberLazyListState()
     var hasPositioned by remember(episodes) { mutableStateOf(false) }
 
-    LaunchedEffect(episodes, preferredEpisodeNumber) {
-        val targetIndex = if (preferredEpisodeNumber != null) {
-            episodes.indexOfFirst { it.episode == preferredEpisodeNumber }
-        } else {
-            -1
-        }
+    val targetIndex = when {
+        focusedEpisode != null -> episodes.indexOf(focusedEpisode)
+        preferredEpisodeNumber != null -> episodes.indexOfFirst { it.episode == preferredEpisodeNumber }
+        else -> -1
+    }
+    LaunchedEffect(episodes, targetIndex) {
         if (targetIndex >= 0) {
             if (hasPositioned) {
                 listState.animateScrollToItem(targetIndex)
