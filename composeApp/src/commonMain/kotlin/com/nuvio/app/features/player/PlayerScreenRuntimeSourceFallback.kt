@@ -120,6 +120,11 @@ internal fun PlayerScreenRuntime.showErrorUnlessSourceFallback(message: String?)
  */
 internal fun PlayerScreenRuntime.tryNextUsenetReleaseAfterError(message: String?): Boolean {
     if (usenetFallbackJob?.isActive == true) return true
+    // An AVI / XviD / DivX source still switches to libmpv before another Usenet release is tried.
+    if (preemptSourceFallbackForLegacyContainer()) {
+        switchToLibmpvForLegacyContainer()
+        return true
+    }
     val failedUrl = activeSourceUrl
     if (!UsenetPlayback.failedForGood(failedUrl)) return false
     val session = usenetFallbackSession?.takeIf { it.ownsPlayback(failedUrl) }
