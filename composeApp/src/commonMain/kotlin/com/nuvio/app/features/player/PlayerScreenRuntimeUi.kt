@@ -15,6 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -236,8 +237,46 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             )
         }
         val resolvedAutoEngine = resolvedAutoEngineState.value
+        val probeNeeded = shouldProbeContainerBeforePlayback(
+            playbackEngineSetting = playerSettingsUiState.androidPlaybackEngine,
+            manualOverride = playbackEngineOverride,
+            engineFailoverDisarmed = engineFailoverDisarmed,
+            resolvedAutoEngine = resolvedAutoEngine,
+            streamType = activeStreamType,
+            streamUrl = playerSurfaceSourceUrl,
+            hdr = playbackMetadataIsHdrOrDolbyVision(
+                streamFilename = sourceFilenameForEngine,
+                streamName = activeStreamTitle,
+                streamDescription = activeStreamSubtitle,
+                contentTitle = title,
+                responseContentDisposition = responseContentDisposition,
+            ),
+        )
+        var probedEngine by remember(playerSurfaceSourceUrl) { mutableStateOf<AndroidPlaybackEngine?>(null) }
+        var probeFinished by remember(playerSurfaceSourceUrl) { mutableStateOf(false) }
+        LaunchedEffect(playerSurfaceSourceUrl, probeNeeded, activeSourceHeaders) {
+            if (playerSurfaceSourceUrl.isNullOrBlank() || !probeNeeded) {
+                probedEngine = null
+                probeFinished = true
+                return@LaunchedEffect
+            }
+            probeFinished = false
+            probedEngine = probePlaybackContainer(
+                url = playerSurfaceSourceUrl,
+                requestHeaders = activeSourceHeaders,
+            )
+            probeFinished = true
+        }
+        val surfaceEngine = when {
+            playbackEngineOverride != null -> playbackEngineOverride
+            resolvedAutoEngine == AndroidPlaybackEngine.Libmpv -> AndroidPlaybackEngine.Libmpv
+            probedEngine == AndroidPlaybackEngine.Libmpv -> AndroidPlaybackEngine.Libmpv
+            else -> resolvedAutoEngine ?: probedEngine
+        }
+        // The 12-byte probe finishes before ExoPlayer is created. The opening overlay stays up.
+        val holdForProbe = probeNeeded && !probeFinished
 
-        if (playerSurfaceSourceUrl != null) {
+        if (playerSurfaceSourceUrl != null && !holdForProbe) {
             key(playbackKey) {
                 val active = remember { mutableStateOf(true) }
                 DisposableEffect(Unit) {
@@ -256,7 +295,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     initialPositionMs = activeInitialPositionMs.takeIf { it > 0L },
                     initialPositionRequestKey = initialPositionRequestKey,
                     resizeMode = if (partyPanelInset > 0.dp) PlayerResizeMode.Fit else resizeMode,
-                    playbackEngine = playbackEngineOverride ?: resolvedAutoEngine,
+                    playbackEngine = surfaceEngine,
                     onInitialPositionHandled = { key, handled ->
                         if (active.value && playbackKey == activePlaybackKey && key == currentInitialPositionRequestKey()) {
                             initialSeekApplied = handled

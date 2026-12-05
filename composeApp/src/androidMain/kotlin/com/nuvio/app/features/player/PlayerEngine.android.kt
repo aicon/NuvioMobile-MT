@@ -2955,7 +2955,12 @@ private fun androidx.media3.common.Tracks.hasLegacyVideoSample(): Boolean =
         group.type == androidx.media3.common.C.TRACK_TYPE_VIDEO &&
             (0 until group.length).any { index ->
                 val format = group.getTrackFormat(index)
-                videoSampleRequiresLibmpv(format.sampleMimeType, format.codecs, format.label)
+                videoSampleRequiresLibmpv(
+                    format.sampleMimeType,
+                    format.codecs,
+                    format.label,
+                    format.containerMimeType,
+                )
             }
     }
 

@@ -26,7 +26,13 @@ internal fun resolveAutoPlaybackEngine(
         streamDescription?.let { appendLine(it) }
         append(contentTitle.orEmpty())
     }
-    val hdr = HDR_OR_DOLBY_VISION_REGEX.containsMatchIn(streamMetadataText)
+    val hdr = playbackMetadataIsHdrOrDolbyVision(
+        streamFilename = streamFilename,
+        streamName = streamName,
+        streamDescription = streamDescription,
+        contentTitle = contentTitle,
+        responseContentDisposition = responseContentDisposition,
+    )
     val avi = looksLikeAviContainer(
         filename = streamFilename,
         streamName = streamName,
@@ -100,6 +106,24 @@ internal fun legacyContainerPreemptsSourceFallback(
 
 // Whole words only. "HDRip" and "DVDRip" stay inside one word, so they are not HDR or Dolby Vision.
 private val HDR_OR_DOLBY_VISION_REGEX = Regex("""(?i)\b(hdr|hdr10\+?|dv|dolby\s*vision)\b""")
+
+internal fun playbackMetadataIsHdrOrDolbyVision(
+    streamFilename: String?,
+    streamName: String?,
+    streamDescription: String?,
+    contentTitle: String?,
+    responseContentDisposition: String? = null,
+): Boolean {
+    val dispositionFilename = contentDispositionFilename(responseContentDisposition)
+    val text = buildString {
+        streamFilename?.let { appendLine(it) }
+        dispositionFilename?.let { appendLine(it) }
+        streamName?.let { appendLine(it) }
+        streamDescription?.let { appendLine(it) }
+        append(contentTitle.orEmpty())
+    }
+    return HDR_OR_DOLBY_VISION_REGEX.containsMatchIn(text)
+}
 
 private val AVI_TOKEN_REGEX = Regex("""(?i)(?:^|[\s.\-\[(_])(?:avi|xvid|divx)(?:[\s.\-\])_]|$)""")
 
@@ -179,7 +203,9 @@ internal fun videoSampleRequiresLibmpv(
     sampleMimeType: String?,
     codecs: String?,
     label: String? = null,
+    containerMimeType: String? = null,
 ): Boolean {
+    if (isAviContainerMimeName(containerMimeType)) return true
     val mime = sampleMimeType?.trim()?.lowercase().orEmpty()
     if (
         mime == "video/avi" ||
@@ -194,7 +220,10 @@ internal fun videoSampleRequiresLibmpv(
         codec.startsWith("mp4v") ||
         codec.contains("xvid") ||
         codec.contains("divx") ||
-        codec.contains("dx50")
+        codec.contains("dx50") ||
+        codec.contains("div3") ||
+        codec.contains("3iv2") ||
+        codec.contains("3ivx")
     ) {
         return true
     }
@@ -202,6 +231,13 @@ internal fun videoSampleRequiresLibmpv(
     if (trackLabel.isEmpty()) return false
     return AVI_TOKEN_REGEX.containsMatchIn(trackLabel) &&
         (trackLabel.contains("xvid", ignoreCase = true) || trackLabel.contains("divx", ignoreCase = true))
+}
+
+private fun isAviContainerMimeName(mime: String?): Boolean {
+    val normalized = mime?.substringBefore(';')?.trim()?.lowercase().orEmpty()
+    return normalized == "video/avi" ||
+        normalized == "video/x-msvideo" ||
+        normalized == "video/msvideo"
 }
 
 private val FILENAME_STAR_REGEX = Regex("""filename\*\s*=\s*(?:UTF-8''|utf-8'')?([^;]+)""", RegexOption.IGNORE_CASE)
