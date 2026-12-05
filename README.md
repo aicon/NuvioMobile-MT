@@ -54,6 +54,8 @@ The built-in updater reads public releases from `aicon/NuvioMobile-MT`:
 - It picks the APK whose name matches the phone CPU. If none matches, it uses a universal APK when one is attached, otherwise the only APK.
 - An update needs the same package id and the same signing key.
 
+Stable releases use a three-part version: `0.6.19`, then `0.6.20`, then `0.6.21`, and later the upstream version such as `1.1.0` when that release is ready. The updater follows the latest stable GitHub release (`releases/latest`) and only accepts a package signed with the same release key. The package id is `com.aicon.nuviomobile.mt`, so this build installs beside an older `com.aicon.nuviomobile` app.
+
 ### 3. Branches
 - **`main`:** the only branch used for this product fork. Signed stable releases are published from here.
 - Upstream tags are merged into `main` (not reset), so fork package id, signing, and MediaTrail features stay.

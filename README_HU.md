@@ -54,6 +54,8 @@ A beépített frissítő az `aicon/NuvioMobile-MT` nyilvános kiadásait nézi:
 - A telefon processzorához illő APK-t választja. Ha ilyen nincs, az univerzális csomagot használja, ha van csatolva, különben az egyetlen APK-t.
 - A frissítéshez ugyanaz a csomagnév és ugyanaz az aláíró kulcs kell.
 
+A stabil kiadások háromrészes verziót kapnak: `0.6.19`, utána `0.6.20`, majd `0.6.21`, és amikor az upstream verzió kiadásra kész, azt vesszük át, például `1.1.0`. A frissítő a legutóbbi stabil GitHub-kiadást követi (`releases/latest`), és csak az ugyanazzal a release kulccsal aláírt csomagot fogadja el. A csomagnév `com.aicon.nuviomobile.mt`, ezért ez a kiadás a korábbi `com.aicon.nuviomobile` mellé települ.
+
 ### 3. Ágak
 - **`main`:** az egyetlen ág, amin ez a termékfork dolgozik. Az aláírt stabil kiadások innen jelennek meg.
 - Az upstream címkék a `main`-be olvadnak be (nem reset), így a fork csomagneve, aláírása és a MediaTrail funkciók megmaradnak.
