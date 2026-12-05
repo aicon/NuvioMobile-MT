@@ -2265,7 +2265,7 @@
     <string name="community_membership_tier_supporter_plus">Támogató Plusz</string>
     <string name="settings_playback_preload_next_episode">Következő epizód forrásainak előtöltése</string>
     <string name="settings_playback_preload_next_episode_description">Források keresése a háttérben még a következő epizód gomb megjelenése előtt.</string>
-    <string name="settings_playback_pause_overlay">Szüneteltetési overlay</string>
+    <string name="settings_playback_pause_overlay">Szüneteltetési réteg</string>
     <string name="settings_playback_pause_overlay_description">Részletek megjelenítése 5 másodperc szüneteltetés után.</string>
     <string name="settings_playback_subtitle_strip_sdh">SDH feliratok tisztítása</string>
     <string name="settings_playback_subtitle_strip_sdh_description">Hangeffektek és beszélőnevek elrejtése a szöveges feliratokból.</string>
@@ -2464,12 +2464,12 @@
     <string name="settings_playback_exo_chapters_description">Beolvassa az MKV fejezeteit, megjelöli őket a csúszkán, és felsorolja a lejátszóban. Induláskor néhány kisebb kérést küld. A libmpv a fejezeteket mindig mutatja.</string>
     <string name="settings_playback_remember_audio_delay">Hangkésleltetés megjegyzése eszközönként</string>
     <string name="settings_playback_remember_audio_delay_description">Visszaállítja a lejátszóban beállított hangkésleltetést, ha ugyanaz a kimenet szólal meg újra, például a telefon hangszórója, a vezetékes fülhallgató vagy egy Bluetooth-eszköz.</string>
-    <string name="settings_playback_downmix_section">Leszmixelés</string>
-    <string name="settings_playback_downmix">Leszmixelés bekapcsolása</string>
+    <string name="settings_playback_downmix_section">Lekeverés</string>
+    <string name="settings_playback_downmix">Lekeverés bekapcsolása</string>
     <string name="settings_playback_downmix_description">A térhatású hangot az alábbi csatornaszámra keveri az alkalmazás FFmpeg-dekóderével. Kell hozzá, hogy a dekóderprioritás „Alkalmazásdekódolók előnyben részesítése (FFmpeg)” legyen. Bluetooth-kimeneten mindig 2.0-ra kever.</string>
     <string name="settings_playback_downmix_channels">Csatornák száma</string>
-    <string name="settings_playback_downmix_maintain_volume">Eredeti hangerő megtartása leszmixeléskor</string>
-    <string name="settings_playback_downmix_maintain_volume_description">Kikapcsolva a leszmixelés halkíthatja a teljes hangot.</string>
+    <string name="settings_playback_downmix_maintain_volume">Eredeti hangerő megtartása lekeveréskor</string>
+    <string name="settings_playback_downmix_maintain_volume_description">Kikapcsolva a lekeverés halkíthatja a teljes hangot.</string>
     <string name="auth_notice_signed_out">Kijelentkeztél a Nuvióból. Jelentkezz be újra.</string>
     <string name="player_engine_switching_automatic_message">A lejátszás nem sikerült, váltás erre: %1$s…</string>
     <string name="settings_group_you">Te</string>
