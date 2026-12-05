@@ -1074,7 +1074,10 @@ fun HomeScreen(
             onRefresh = {
                 homePullRefreshing = true
                 NetworkStatusRepository.requestRefresh(force = true)
-                HomeRepository.refresh(addonsUiState.addons.enabledAddons(), force = true)
+                HomeRepository.refresh(
+                    AddonRepository.uiState.value.addons.enabledAddons(),
+                    force = true,
+                )
             },
             modifier = Modifier.fillMaxSize(),
             state = homePullRefreshState,

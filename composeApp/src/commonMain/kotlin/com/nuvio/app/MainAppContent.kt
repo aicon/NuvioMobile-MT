@@ -408,7 +408,7 @@ internal fun MainAppContent(
     }
 
     fun forceRefreshHomeCatalogs() {
-        val enabledAddons = addonsUiState.addons.enabledAddons()
+        val enabledAddons = AddonRepository.uiState.value.addons.enabledAddons()
         if (enabledAddons.isWaitingForFirstEnabledManifest()) return
         NetworkStatusRepository.requestRefresh(force = true)
         HomeRepository.refresh(enabledAddons, force = true)
