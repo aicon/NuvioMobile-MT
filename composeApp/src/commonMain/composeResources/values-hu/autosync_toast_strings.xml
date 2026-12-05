@@ -2,4 +2,11 @@
 <resources>
     <string name="autosync_label_synced">Automatikusan időzítve</string>
     <string name="autosync_toast_no_fit">Sikertelen szinkronizálás: ezek a feliratok nem illeszkednek a videó ezen változatához.</string>
+    <string name="autosync_status_title">Automatikus szinkronizálás állapota</string>
+    <string name="autosync_status_synced">Szinkronizálva</string>
+    <string name="autosync_status_not_needed">Nem szükséges</string>
+    <string name="autosync_status_in_progress">Folyamatban</string>
+    <string name="autosync_status_no_fit">Lehet, hogy nem illeszkedik</string>
+    <string name="autosync_status_no_reference">Nincsenek beágyazott feliratok</string>
+    <string name="autosync_status_failed">Sikertelen</string>
 </resources>
