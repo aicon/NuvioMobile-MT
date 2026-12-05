@@ -23,7 +23,7 @@ Ez a fork azért készült, hogy a telefonos kliens a lehető legszorosabban mű
 ## ✨ Főbb funkciók és eltérések
 
 ### 1. Párhuzamos telepíthetőség
-- **Csomagnév:** `com.aicon.nuviomobile`.
+- **Csomagnév:** `com.aicon.nuviomobile.mt`.
 - A hivatalos mobil Nuvio (`com.nuvio.app`) mellé települ, nem írja felül azt.
 - **Indítóikon neve:** **Nuvio-MT**
 

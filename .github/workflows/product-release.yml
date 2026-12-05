@@ -189,7 +189,7 @@ jobs:
             echo
             echo "## Install"
             echo
-            echo "- Package: \`com.aicon.nuviomobile\` (unchanged — upgrades replace the previous fork install)"
+            echo "- Package: \`com.aicon.nuviomobile.mt\` (fresh install; does not replace \`com.aicon.nuviomobile\` or official Nuvio)"
             echo "- Launcher name: **Nuvio-MT**"
             echo "- APK names: \`NuvioMobile-MT-${RELEASE_VERSION}-full-<abi>-release.apk\` (plus universal)."
             echo "- Pick the APK that matches the device CPU. A universal APK is included for the other cases."

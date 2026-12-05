@@ -23,7 +23,7 @@ This fork exists so the phone client works as tightly as possible with **[MediaT
 ## ✨ Key Additions & Differences
 
 ### 1. Side-by-Side Coexistence
-- **Package Identifier:** `com.aicon.nuviomobile`.
+- **Package Identifier:** `com.aicon.nuviomobile.mt`.
 - Installs beside the official Nuvio mobile app (`com.nuvio.app`) and does not replace it.
 - **Launcher name:** **Nuvio-MT**
 

@@ -66,7 +66,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.aicon.nuviomobile"
+        applicationId = "com.aicon.nuviomobile.mt"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = releaseAppVersionCode
@@ -148,7 +148,7 @@ android {
 
 androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
-        variant.applicationId.set("com.aicon.nuviomobile.debug")
+        variant.applicationId.set("com.aicon.nuviomobile.mt.debug")
     }
 }
 
