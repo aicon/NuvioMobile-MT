@@ -611,7 +611,11 @@ fun HomeScreen(
         buildHomeContinueWatchingItems(
             visibleEntries = visibleContinueWatchingEntries,
             cachedInProgressByProgressKey = cachedInProgressItems,
-            nextUpItemsBySeries = effectivNextUpItems.withLibraryPremieres(libraryPremiereItems),
+            nextUpItemsBySeries = effectivNextUpItems.withLibraryPremieres(
+                premieres = libraryPremiereItems,
+                imdbIdByContentId = learnedNextUpImdbIds,
+                suppressedSeriesIds = nextUpSuppressedSeriesIds,
+            ),
             nextUpSuppressedSeriesIds = nextUpSuppressedSeriesIds,
             sortMode = continueWatchingPreferences.sortMode,
             todayIsoDate = CurrentDateProvider.todayIsoDate(),

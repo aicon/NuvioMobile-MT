@@ -64,6 +64,23 @@ class HomeLibraryPremieresTest {
     }
 
     @Test
+    fun premiereDoesNotRepeatASeriesAlreadyInProgressOrKnownByAnotherId() {
+        val premieres = items(series("tmdb:1", "2026-11-20"), series("tt2", "2026-11-21"))
+        val shown = mapOf(
+            "tt1" to (now to premieres.getValue("tmdb:1").second.copy(parentMetaId = "tt1", isPremiere = false)),
+        )
+
+        val merged = shown.withLibraryPremieres(
+            premieres = premieres,
+            imdbIdByContentId = mapOf("tt1" to "tt0944947", "tmdb:1" to "tt0944947"),
+            suppressedSeriesIds = setOf("tt2"),
+        )
+
+        assertEquals(setOf("tt1"), merged.keys)
+        assertFalse(merged.getValue("tt1").second.isPremiere)
+    }
+
+    @Test
     fun nextChangeIsTheNearestLeadStartReleaseOrWindowEnd() {
         val soon = parseEpisodeReleaseEpochMs("2026-12-06")!!
         val far = parseEpisodeReleaseEpochMs("2026-12-20")!!

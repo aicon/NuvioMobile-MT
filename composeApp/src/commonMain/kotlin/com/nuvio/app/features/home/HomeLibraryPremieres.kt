@@ -7,6 +7,7 @@ import com.nuvio.app.features.calendar.PREMIERE_WINDOW_MS
 import com.nuvio.app.features.calendar.premiereEpisode
 import com.nuvio.app.features.watchprogress.ContinueWatchingItem
 import com.nuvio.app.features.watchprogress.buildContinueWatchingEpisodeSubtitle
+import com.nuvio.app.features.watchprogress.canonicalSeriesContentId
 import com.nuvio.app.features.watchprogress.nextUpDismissKey
 
 internal const val PREMIERE_REFRESH_DELAY_MS = 5_000L
@@ -62,8 +63,21 @@ internal fun libraryPremiereItems(
 
 internal fun Map<String, Pair<Long, ContinueWatchingItem>>.withLibraryPremieres(
     premieres: Map<String, Pair<Long, ContinueWatchingItem>>,
+    imdbIdByContentId: Map<String, String> = emptyMap(),
+    suppressedSeriesIds: Set<String> = emptySet(),
 ): Map<String, Pair<Long, ContinueWatchingItem>> {
-    val added = premieres.filterKeys { it !in this }
+    val occupied = buildSet {
+        addAll(suppressedSeriesIds.map { canonicalSeriesContentId(it, imdbIdByContentId) })
+        for ((id, pair) in this@withLibraryPremieres) {
+            add(canonicalSeriesContentId(id, imdbIdByContentId))
+            add(canonicalSeriesContentId(pair.second.parentMetaId, imdbIdByContentId))
+        }
+    }.filter(String::isNotBlank).toSet()
+    val added = premieres.filter { (id, pair) ->
+        val canonicalId = canonicalSeriesContentId(id, imdbIdByContentId)
+        val itemId = canonicalSeriesContentId(pair.second.parentMetaId, imdbIdByContentId)
+        id !in this && canonicalId !in occupied && itemId !in occupied
+    }
     return if (added.isEmpty()) this else this + added
 }
 
