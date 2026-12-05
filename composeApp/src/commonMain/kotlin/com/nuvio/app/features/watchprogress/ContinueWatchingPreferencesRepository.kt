@@ -68,10 +68,7 @@ object ContinueWatchingPreferencesRepository {
             useEpisodeThumbnails = useEpisodeThumbnails,
             showUnairedNextUp = showUnairedNextUp,
             blurNextUp = blurNextUp,
-            dismissedNextUpKeys = dismissedNextUpKeys
-                .map(String::trim)
-                .filter(String::isNotBlank)
-                .toSet(),
+            dismissedNextUpKeys = normalizeDismissedNextUpKeys(dismissedNextUpKeys),
         )
         persist()
     }
@@ -97,7 +94,7 @@ object ContinueWatchingPreferencesRepository {
                 useEpisodeThumbnails = stored.useEpisodeThumbnails,
                 showUnairedNextUp = stored.showUnairedNextUp,
                 blurNextUp = stored.blurNextUp,
-                dismissedNextUpKeys = stored.dismissedNextUpKeys,
+                dismissedNextUpKeys = normalizeDismissedNextUpKeys(stored.dismissedNextUpKeys),
                 showResumePromptOnLaunch = stored.showResumePromptOnLaunch,
                 sortMode = stored.sortMode,
             )
@@ -144,7 +141,7 @@ object ContinueWatchingPreferencesRepository {
 
     fun addDismissedNextUpKey(key: String) {
         ensureLoaded()
-        val normalizedKey = key.trim()
+        val normalizedKey = normalizeDismissedNextUpKey(key)
         if (normalizedKey.isBlank()) return
         val current = _uiState.value.dismissedNextUpKeys
         if (normalizedKey in current) return
@@ -167,11 +164,10 @@ object ContinueWatchingPreferencesRepository {
 
     fun removeDismissedNextUpKeysForContent(contentId: String) {
         ensureLoaded()
-        val normalizedContentId = contentId.trim()
-        if (normalizedContentId.isBlank()) return
-        val prefix = "$normalizedContentId|"
-        val filtered = _uiState.value.dismissedNextUpKeys.filterNot {
-            it == normalizedContentId || it.startsWith(prefix)
+        val canonicalContentId = canonicalSeriesContentId(contentId)
+        if (canonicalContentId.isBlank()) return
+        val filtered = _uiState.value.dismissedNextUpKeys.filterNot { key ->
+            normalizeDismissedNextUpKey(key) == canonicalContentId
         }.toSet()
         if (filtered == _uiState.value.dismissedNextUpKeys) return
         _uiState.value = _uiState.value.copy(dismissedNextUpKeys = filtered)

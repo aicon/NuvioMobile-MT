@@ -246,16 +246,31 @@ data class ContinueWatchingPreferencesUiState(
     val sortMode: ContinueWatchingSortMode = ContinueWatchingSortMode.DEFAULT,
 )
 
+@Suppress("UNUSED_PARAMETER")
 internal fun nextUpDismissKey(
     contentId: String,
     seasonNumber: Int?,
     episodeNumber: Int?,
-): String = buildString {
-    append(contentId.trim())
-    append("|")
-    append(seasonNumber ?: -1)
-    append("|")
-    append(episodeNumber ?: -1)
+): String = canonicalSeriesContentId(contentId)
+
+internal fun normalizeDismissedNextUpKey(key: String): String =
+    canonicalSeriesContentId(key.trim().substringBefore('|'))
+
+internal fun normalizeDismissedNextUpKeys(keys: Set<String>): Set<String> =
+    keys.map(::normalizeDismissedNextUpKey)
+        .filter(String::isNotBlank)
+        .toSet()
+
+internal fun isNextUpDismissed(
+    contentId: String,
+    seasonNumber: Int?,
+    episodeNumber: Int?,
+    dismissedNextUpKeys: Set<String>,
+): Boolean {
+    val key = nextUpDismissKey(contentId, seasonNumber, episodeNumber)
+    if (key.isBlank()) return false
+    if (key in dismissedNextUpKeys) return true
+    return dismissedNextUpKeys.any { stored -> normalizeDismissedNextUpKey(stored) == key }
 }
 
 internal fun WatchProgressEntry.toContinueWatchingItem(): ContinueWatchingItem {

@@ -103,18 +103,37 @@ internal fun Collection<WatchProgressEntry>.newestByProgressKey(): Map<String, W
  */
 internal fun Collection<WatchProgressEntry>.resolveIdentityForUpsert(
     candidate: WatchProgressEntry,
+    imdbIdByContentId: Map<String, String> = emptyMap(),
+    matchCanonicalAliases: Boolean = false,
 ): WatchProgressEntry {
     val logicalMatches = filter { existing ->
-        existing.parentMetaId == candidate.parentMetaId &&
-            existing.seasonNumber == candidate.seasonNumber &&
-            existing.episodeNumber == candidate.episodeNumber
+        if (matchCanonicalAliases) {
+            watchProgressEntriesShareEpisodeIdentity(
+                left = existing,
+                right = candidate,
+                imdbIdByContentId = imdbIdByContentId,
+            )
+        } else {
+            existing.parentMetaId == candidate.parentMetaId &&
+                existing.seasonNumber == candidate.seasonNumber &&
+                existing.episodeNumber == candidate.episodeNumber
+        }
     }
     val existing = logicalMatches
         .filter { entry -> entry.videoId == candidate.videoId }
         .maxWithOrNull(watchProgressEntryFreshnessComparator)
         ?: logicalMatches.maxWithOrNull(watchProgressEntryFreshnessComparator)
     val progressKey = existing?.resolvedProgressKey() ?: candidate.resolvedProgressKey()
-    return candidate.copy(progressKey = progressKey)
+    return if (matchCanonicalAliases && existing != null) {
+        candidate.copy(
+            progressKey = progressKey,
+            parentMetaId = existing.parentMetaId,
+            parentMetaType = existing.parentMetaType,
+            contentType = existing.contentType,
+        )
+    } else {
+        candidate.copy(progressKey = progressKey)
+    }
 }
 
 internal fun Collection<WatchProgressEntry>.resolveProgressForVideo(

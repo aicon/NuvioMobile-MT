@@ -236,6 +236,18 @@ internal class RemoteProgressWriteDeduplicator(
         true
     }
 
+    fun forget(profileId: Int, progressKey: String) {
+        if (progressKey.isBlank()) return
+        synchronized(lock) {
+            recentWrites.remove(
+                RemoteProgressWriteKey(
+                    profileId = profileId,
+                    progressKey = progressKey,
+                ),
+            )
+        }
+    }
+
     fun clear() {
         synchronized(lock) {
             recentWrites.clear()
@@ -735,6 +747,9 @@ object WatchProgressRepository {
         if (changed) {
             resolveRemoteMetadata()
         }
+        if (isActiveOperation(profileId, operationGeneration)) {
+            collapseStoredNuvioDuplicates(profileId)
+        }
         log.d {
             "Watch progress delta sync finished for profile $profileId: changed=$changed " +
                 "appliedUpserts=$totalUpserts appliedDeletes=$totalDeletes preservedLocal=$preservedLocalItems " +
@@ -794,6 +809,9 @@ object WatchProgressRepository {
         publish()
         persist()
         resolveRemoteMetadata()
+        if (isActiveOperation(profileId, operationGeneration)) {
+            collapseStoredNuvioDuplicates(profileId)
+        }
         log.d {
             "Watch progress snapshot applied for profile $profileId: entries=${localEntryCount()} " +
                 "deltaInitialized=$deltaInitialized cursor=$deltaCursorEventId"
@@ -1174,8 +1192,12 @@ object WatchProgressRepository {
     fun applyExternalProgress(entries: List<WatchProgressEntry>) {
         ensureLoaded()
         var changed = false
+        val matchCanonicalAliases = activeProgressProvider() == null
         entries.forEach { candidate ->
-            val entry = localEntriesSnapshot().resolveIdentityForUpsert(candidate)
+            val entry = localEntriesSnapshot().resolveIdentityForUpsert(
+                candidate = candidate,
+                matchCanonicalAliases = matchCanonicalAliases,
+            )
             val existing = localEntry(entry.resolvedProgressKey())
             if (existing != null && existing.lastUpdatedEpochMs >= entry.lastUpdatedEpochMs) return@forEach
             upsertLocalEntry(entry)
@@ -1184,6 +1206,9 @@ object WatchProgressRepository {
         if (changed) {
             publish()
             persist()
+        }
+        if (matchCanonicalAliases) {
+            collapseStoredNuvioDuplicates(currentProfileId)
         }
     }
 
@@ -1384,7 +1409,10 @@ object WatchProgressRepository {
             return
         }
 
-        val entry = localEntriesSnapshot().resolveIdentityForUpsert(candidateEntry)
+        val entry = localEntriesSnapshot().resolveIdentityForUpsert(
+            candidate = candidateEntry,
+            matchCanonicalAliases = progressProvider == null,
+        )
         if (
             syncRemote &&
             !remoteWriteDeduplicator.shouldSend(
@@ -1410,6 +1438,9 @@ object WatchProgressRepository {
         upsertLocalEntry(entry)
         markProgressDirty(entry)
         progressProvider?.applyOptimisticProgress(entry)
+        if (progressProvider == null) {
+            collapseStoredNuvioDuplicates(targetProfileId)
+        }
         publish()
         if (persist) persist()
         if (entry.needsRemoteMetadataEnrichment() && !isMetadataEnrichmentBackedOff(entry)) {
@@ -1438,20 +1469,38 @@ object WatchProgressRepository {
         } else {
             StoredWatchProgressPayload()
         }
-        val resolvedEntry = storedPayload.entries.resolveIdentityForUpsert(entry)
+        val matchCanonicalAliases = activeProgressProvider() == null
+        val resolvedEntry = storedPayload.entries.resolveIdentityForUpsert(
+            candidate = entry,
+            matchCanonicalAliases = matchCanonicalAliases,
+        )
         val progressKey = resolvedEntry.resolvedProgressKey()
-        val updatedEntries = storedPayload.entries
+        val withWrite = storedPayload.entries
             .filterNot { it.resolvedProgressKey() == progressKey } + resolvedEntry
+        val collapse = if (matchCanonicalAliases) {
+            collapseDuplicateWatchProgressEntries(withWrite)
+        } else {
+            WatchProgressDuplicateCollapse(kept = withWrite, removals = emptyList())
+        }
+        val removedKeys = collapse.removals.mapTo(mutableSetOf()) { removal ->
+            removal.removed.resolvedProgressKey()
+        }
+        removedKeys.forEach { removedKey ->
+            remoteWriteDeduplicator.forget(profileId, removedKey)
+        }
         WatchProgressStorage.savePayload(
             profileId,
             WatchProgressCodec.encodePayload(
-                entries = updatedEntries,
+                entries = collapse.kept,
                 lastSuccessfulPushEpochMs = storedPayload.lastSuccessfulPushEpochMs,
                 deltaCursorEventId = storedPayload.deltaCursorEventId,
                 deltaInitialized = storedPayload.deltaInitialized,
-                dirtyProgressKeys = storedPayload.dirtyProgressKeys + progressKey,
+                dirtyProgressKeys = (storedPayload.dirtyProgressKeys - removedKeys) + progressKey,
             ),
         )
+        if (collapse.removals.isNotEmpty()) {
+            deleteRemoteDuplicateKeys(profileId, collapse.removals)
+        }
         return resolvedEntry
     }
 
@@ -1465,7 +1514,79 @@ object WatchProgressRepository {
         } else {
             WatchProgressCodec.decodePayload(payload).entries
         }
-        return storedEntries.resolveIdentityForUpsert(entry)
+        return storedEntries.resolveIdentityForUpsert(
+            candidate = entry,
+            matchCanonicalAliases = activeProgressProvider() == null,
+        )
+    }
+
+    internal fun collapseDuplicateProgress(
+        imdbIdByContentId: Map<String, String> = emptyMap(),
+    ) {
+        ensureLoaded()
+        collapseStoredNuvioDuplicates(
+            profileId = currentProfileId,
+            imdbIdByContentId = imdbIdByContentId,
+        )
+    }
+
+    private fun collapseStoredNuvioDuplicates(
+        profileId: Int,
+        imdbIdByContentId: Map<String, String> = emptyMap(),
+    ) {
+        if (activeSource.providerId != null) return
+        val removals = removeLocalDuplicateProgress(imdbIdByContentId)
+        if (removals.isEmpty()) return
+        publish()
+        persist()
+        deleteRemoteDuplicateKeys(profileId, removals)
+    }
+
+    private fun removeLocalDuplicateProgress(
+        imdbIdByContentId: Map<String, String>,
+    ): List<WatchProgressDuplicateRemoval> {
+        if (activeSource.providerId != null) return emptyList()
+        val collapse = collapseDuplicateWatchProgressEntries(
+            entries = localEntriesSnapshot(),
+            imdbIdByContentId = imdbIdByContentId,
+        )
+        if (collapse.removals.isEmpty()) return emptyList()
+        synchronized(entriesLock) {
+            collapse.removals.forEach { removal ->
+                val removedKey = removal.removed.resolvedProgressKey()
+                if (removedKey == removal.kept.resolvedProgressKey()) return@forEach
+                dirtyProgressKeys -= removedKey
+                entriesByProgressKey.remove(removedKey)
+            }
+        }
+        collapse.removals.forEach { removal ->
+            remoteWriteDeduplicator.forget(
+                profileId = currentProfileId,
+                progressKey = removal.removed.resolvedProgressKey(),
+            )
+        }
+        return collapse.removals
+    }
+
+    private fun deleteRemoteDuplicateKeys(
+        profileId: Int,
+        removals: Collection<WatchProgressDuplicateRemoval>,
+    ) {
+        if (activeSource.providerId != null) return
+        val authState = AuthRepository.state.value
+        if (authState !is AuthState.Authenticated || authState.isAnonymous) return
+        val losers = removals
+            .filter(WatchProgressDuplicateRemoval::deletesDistinctContentId)
+            .map { removal -> removal.removed }
+            .filterNot { entry -> ServerItemRef.isServerId(entry.parentMetaId) }
+        if (losers.isEmpty()) return
+        accountScopeSnapshot().launch {
+            runCatching {
+                syncAdapter.delete(profileId = profileId, entries = losers)
+            }.onFailure { error ->
+                log.e(error) { "Failed to delete duplicate watch progress keys" }
+            }
+        }
     }
 
     private fun pushScrobbleToServer(entry: WatchProgressEntry, profileId: Int) {

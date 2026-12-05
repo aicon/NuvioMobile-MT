@@ -77,9 +77,12 @@ import com.nuvio.app.features.watchprogress.ContinueWatchingPreferencesRepositor
 import com.nuvio.app.features.watchprogress.ContinueWatchingPreferencesUiState
 import com.nuvio.app.features.watchprogress.ContinueWatchingItem
 import com.nuvio.app.features.watchprogress.ContinueWatchingSortMode
+import com.nuvio.app.features.watchprogress.canonicalSeriesContentId
+import com.nuvio.app.features.watchprogress.imdbAliasesForContent
 import com.nuvio.app.features.watchprogress.isMalformedNextUpSeedContentId
+import com.nuvio.app.features.watchprogress.isNextUpDismissed
 import com.nuvio.app.features.watchprogress.isSeriesTypeForContinueWatching
-import com.nuvio.app.features.watchprogress.nextUpDismissKey
+import com.nuvio.app.features.watchprogress.watchProgressTypesCanCollapse
 import com.nuvio.app.features.watchprogress.parseReleaseDateToEpochMs
 import com.nuvio.app.features.watchprogress.resolvedProgressKey
 import com.nuvio.app.features.watchprogress.shouldTreatAsInProgressForContinueWatching
@@ -189,6 +192,9 @@ fun HomeScreen(
     val fullyWatchedSeriesKeys by WatchedRepository.fullyWatchedSeriesKeys.collectAsStateWithLifecycle()
     val watchProgressUiState by WatchProgressRepository.uiState.collectAsStateWithLifecycle()
     val effectiveWatchProgressSource = watchProgressUiState.source
+    var learnedNextUpImdbIds by remember(effectiveWatchProgressSource) {
+        mutableStateOf<Map<String, String>>(emptyMap())
+    }
     val cloudLibraryUiState by CloudLibraryRepository.uiState.collectAsStateWithLifecycle()
     val networkStatusUiState by NetworkStatusRepository.uiState.collectAsStateWithLifecycle()
     val trackingSettingsUiState by remember {
@@ -264,6 +270,7 @@ fun HomeScreen(
         nextUpWatchedItems,
         progressProviderOwnsCompletedHistory,
         continueWatchingPreferences.upNextFromFurthestEpisode,
+        learnedNextUpImdbIds,
     ) {
         buildHomeNextUpSeedCandidates(
             progressEntries = watchProgressUiState.entries,
@@ -276,6 +283,7 @@ fun HomeScreen(
                 contentId in watchProgressUiState.hiddenContentIds ||
                     WatchProgressRepository.isDroppedShow(contentId)
             },
+            imdbIdByContentId = learnedNextUpImdbIds,
         )
     }
 
@@ -316,30 +324,39 @@ fun HomeScreen(
         }
     }
 
-    val latestCompletedAtBySeries = remember(allNextUpSeedCandidates) {
+    val latestCompletedAtBySeries = remember(allNextUpSeedCandidates, learnedNextUpImdbIds) {
         allNextUpSeedCandidates
-            .groupBy { candidate -> candidate.content.id }
+            .groupBy { candidate -> canonicalSeriesContentId(candidate.content.id, learnedNextUpImdbIds) }
             .mapValues { (_, candidates) -> candidates.maxOfOrNull { candidate -> candidate.markedAtEpochMs } ?: Long.MIN_VALUE }
     }
 
-    val nextUpSuppressedSeriesIds = remember(visibleContinueWatchingEntries, latestCompletedAtBySeries) {
+    val nextUpSuppressedSeriesIds = remember(
+        visibleContinueWatchingEntries,
+        latestCompletedAtBySeries,
+        learnedNextUpImdbIds,
+    ) {
         visibleContinueWatchingEntries
             .asSequence()
             .filter { entry -> entry.parentMetaType.isSeriesTypeForContinueWatching() }
             .filter { entry ->
+                val contentId = canonicalSeriesContentId(entry.parentMetaId, learnedNextUpImdbIds)
                 shouldTreatAsActiveInProgressForNextUpSuppression(
                     progress = entry,
-                    latestCompletedAt = latestCompletedAtBySeries[entry.parentMetaId],
+                    latestCompletedAt = latestCompletedAtBySeries[contentId],
                 )
             }
-            .map { entry -> entry.parentMetaId }
+            .map { entry -> canonicalSeriesContentId(entry.parentMetaId, learnedNextUpImdbIds) }
             .filter(String::isNotBlank)
             .toSet()
     }
 
-    val completedSeriesCandidates = remember(recentNextUpSeedCandidates, nextUpSuppressedSeriesIds) {
+    val completedSeriesCandidates = remember(
+        recentNextUpSeedCandidates,
+        nextUpSuppressedSeriesIds,
+        learnedNextUpImdbIds,
+    ) {
         recentNextUpSeedCandidates.filter { candidate ->
-            candidate.content.id !in nextUpSuppressedSeriesIds
+            canonicalSeriesContentId(candidate.content.id, learnedNextUpImdbIds) !in nextUpSuppressedSeriesIds
         }
     }
     val profileState by ProfileRepository.state.collectAsStateWithLifecycle()
@@ -453,7 +470,14 @@ fun HomeScreen(
             ) {
                 return@mapNotNull null
             }
-            if (nextUpDismissKey(cached.contentId, cached.seedSeason, cached.seedEpisode) in continueWatchingPreferences.dismissedNextUpKeys) {
+            if (
+                isNextUpDismissed(
+                    contentId = cached.contentId,
+                    seasonNumber = cached.seedSeason,
+                    episodeNumber = cached.seedEpisode,
+                    dismissedNextUpKeys = continueWatchingPreferences.dismissedNextUpKeys,
+                )
+            ) {
                 return@mapNotNull null
             }
             val releaseEpochMs = cachedRelease.epochMs()
@@ -509,11 +533,12 @@ fun HomeScreen(
             currentSeedByContentId = currentNextUpSeedByContentId,
             shouldDropItemsWithoutActiveSeed = shouldValidateMissingNextUpSeeds,
         ).filterValues { (_, item) ->
-            nextUpDismissKey(
-                item.parentMetaId,
-                item.nextUpSeedSeasonNumber,
-                item.nextUpSeedEpisodeNumber,
-            ) !in continueWatchingPreferences.dismissedNextUpKeys
+            !isNextUpDismissed(
+                contentId = item.parentMetaId,
+                seasonNumber = item.nextUpSeedSeasonNumber,
+                episodeNumber = item.nextUpSeedEpisodeNumber,
+                dismissedNextUpKeys = continueWatchingPreferences.dismissedNextUpKeys,
+            )
         }
         mergeHomeNextUpItemsWithCache(
             resolvedItems = liveNextUpItems,
@@ -537,6 +562,7 @@ fun HomeScreen(
         continueWatchingPreferences.sortMode,
         cloudLibraryUiState,
         cwPosterPattern,
+        learnedNextUpImdbIds,
     ) {
         buildHomeContinueWatchingItems(
             visibleEntries = visibleContinueWatchingEntries,
@@ -546,14 +572,19 @@ fun HomeScreen(
             sortMode = continueWatchingPreferences.sortMode,
             todayIsoDate = CurrentDateProvider.todayIsoDate(),
             cloudLibraryUiState = cloudLibraryUiState,
+            imdbIdByContentId = learnedNextUpImdbIds,
         ).let { items ->
             items.withCustomPosterUrls(cwPosterPattern)
         }
     }
     val shuffleCandidates = remember(completedSeriesCandidates, continueWatchingPreferences.dismissedNextUpKeys) {
         completedSeriesCandidates.filter { candidate ->
-            nextUpDismissKey(candidate.content.id, candidate.seasonNumber, candidate.episodeNumber) !in
-                continueWatchingPreferences.dismissedNextUpKeys
+            !isNextUpDismissed(
+                contentId = candidate.content.id,
+                seasonNumber = candidate.seasonNumber,
+                episodeNumber = candidate.episodeNumber,
+                dismissedNextUpKeys = continueWatchingPreferences.dismissedNextUpKeys,
+            )
         }
     }
     val rawShuffledContinueWatchingItems = rememberShuffleHomeItems(
@@ -782,6 +813,18 @@ fun HomeScreen(
 
                 repeat(candidates.size) {
                     val resolution = results.receive()
+                    val learnedAliases = resolution.attempt.imdbIdByContentId
+                    if (learnedAliases.isNotEmpty()) {
+                        withContext(Dispatchers.Main) {
+                            val merged = learnedNextUpImdbIds + learnedAliases
+                            if (merged != learnedNextUpImdbIds) {
+                                learnedNextUpImdbIds = merged
+                            }
+                        }
+                        if (effectiveWatchProgressSource == WatchProgressSource.NUVIO_SYNC) {
+                            WatchProgressRepository.collapseDuplicateProgress(learnedAliases)
+                        }
+                    }
                     if (resolution.attempt.isConclusive) {
                         processedFreshContentIds += resolution.candidate.content.id
                     }
@@ -1353,6 +1396,7 @@ internal fun buildHomeNextUpSeedCandidates(
         entry.shouldUseAsCompletedSeedForContinueWatching()
     },
     isContentHidden: (String) -> Boolean = { false },
+    imdbIdByContentId: Map<String, String> = emptyMap(),
 ): List<CompletedSeriesCandidate> {
     val progressSeeds = progressEntries
         .asSequence()
@@ -1393,7 +1437,63 @@ internal fun buildHomeNextUpSeedCandidates(
         compareByDescending<CompletedSeriesCandidate> { candidate -> candidate.markedAtEpochMs }
             .thenByDescending { candidate -> candidate.seasonNumber }
             .thenByDescending { candidate -> candidate.episodeNumber },
-    )
+    ).let { candidates ->
+        collapseHomeNextUpSeedCandidates(
+            candidates = candidates,
+            imdbIdByContentId = imdbIdByContentId,
+            preferFurthestEpisode = preferFurthestEpisode,
+        )
+    }
+}
+
+internal fun collapseHomeNextUpSeedCandidates(
+    candidates: List<CompletedSeriesCandidate>,
+    imdbIdByContentId: Map<String, String> = emptyMap(),
+    preferFurthestEpisode: Boolean = true,
+): List<CompletedSeriesCandidate> {
+    if (candidates.size < 2) return candidates
+    val parent = IntArray(candidates.size) { index -> index }
+    fun find(index: Int): Int {
+        var current = index
+        while (parent[current] != current) {
+            parent[current] = parent[parent[current]]
+            current = parent[current]
+        }
+        return current
+    }
+    fun union(left: Int, right: Int) {
+        val leftRoot = find(left)
+        val rightRoot = find(right)
+        if (leftRoot != rightRoot) parent[rightRoot] = leftRoot
+    }
+    for (left in candidates.indices) {
+        for (right in left + 1 until candidates.size) {
+            val leftCandidate = candidates[left]
+            val rightCandidate = candidates[right]
+            if (!watchProgressTypesCanCollapse(leftCandidate.content.type, rightCandidate.content.type)) {
+                continue
+            }
+            val leftId = canonicalSeriesContentId(leftCandidate.content.id, imdbIdByContentId)
+            val rightId = canonicalSeriesContentId(rightCandidate.content.id, imdbIdByContentId)
+            if (leftId.isNotBlank() && leftId == rightId) union(left, right)
+        }
+    }
+    return candidates.indices.groupBy(::find).values.map { group ->
+        group.map { index -> candidates[index] }.reduce { incumbent, candidate ->
+            if (candidate.outranksNextUpSeed(incumbent, preferFurthestEpisode)) candidate else incumbent
+        }
+    }
+}
+
+private fun CompletedSeriesCandidate.outranksNextUpSeed(
+    other: CompletedSeriesCandidate,
+    preferFurthestEpisode: Boolean,
+): Boolean {
+    if (preferFurthestEpisode) {
+        if (seasonNumber != other.seasonNumber) return seasonNumber > other.seasonNumber
+        if (episodeNumber != other.episodeNumber) return episodeNumber > other.episodeNumber
+    }
+    return markedAtEpochMs > other.markedAtEpochMs
 }
 
 internal fun filterNextUpItemsByCurrentSeeds(
@@ -1482,13 +1582,13 @@ internal fun classifyHomeNextUpCandidateMetadata(
     dismissedNextUpKeys: Set<String>,
 ): HomeNextUpCandidateMetadataDecision {
     val mergedItem = freshItem.withFallbackMetadata(cachedFallbackItem)
-    val dismissKey = nextUpDismissKey(
-        mergedItem.parentMetaId,
-        mergedItem.nextUpSeedSeasonNumber,
-        mergedItem.nextUpSeedEpisodeNumber,
-    )
     val outcome = when {
-        dismissKey in dismissedNextUpKeys -> HomeNextUpCandidateMetadataOutcome.Dismissed
+        isNextUpDismissed(
+            contentId = mergedItem.parentMetaId,
+            seasonNumber = mergedItem.nextUpSeedSeasonNumber,
+            episodeNumber = mergedItem.nextUpSeedEpisodeNumber,
+            dismissedNextUpKeys = dismissedNextUpKeys,
+        ) -> HomeNextUpCandidateMetadataOutcome.Dismissed
         hasUsableHomeNextUpMetadata(mergedItem) -> HomeNextUpCandidateMetadataOutcome.Ready
         else -> HomeNextUpCandidateMetadataOutcome.Transient
     }
@@ -1522,6 +1622,10 @@ private suspend fun resolveHomeNextUpCandidate(
     if (meta == null) {
         return HomeNextUpResolutionAttempt.transientFailure()
     }
+    val imdbAliases = imdbAliasesForContent(
+        contentIds = listOf(contentId, meta.id),
+        imdbId = meta.imdbId,
+    )
 
     val resolvedProgressEntries = WatchProgressRepository.prepareNextUpProgressEntries(
         entries = watchProgressEntries,
@@ -1557,15 +1661,15 @@ private suspend fun resolveHomeNextUpCandidate(
         showUnairedNextUp = showUnairedNextUp,
     )
     if (action == null) {
-        return HomeNextUpResolutionAttempt.conclusiveNone()
+        return HomeNextUpResolutionAttempt.conclusiveNone(imdbAliases)
     }
     if (action.resumePositionMs != null) {
-        return HomeNextUpResolutionAttempt.conclusiveNone()
+        return HomeNextUpResolutionAttempt.conclusiveNone(imdbAliases)
     }
 
     val nextEpisode = meta.videoForSeriesAction(action)
     if (nextEpisode == null) {
-        return HomeNextUpResolutionAttempt.conclusiveNone()
+        return HomeNextUpResolutionAttempt.conclusiveNone(imdbAliases)
     }
     val metadataDecision = classifyHomeNextUpCandidateMetadata(
         freshItem = completedEntry.toContinueWatchingSeed(meta)
@@ -1575,10 +1679,10 @@ private suspend fun resolveHomeNextUpCandidate(
     )
     val item = metadataDecision.item
     if (metadataDecision.outcome == HomeNextUpCandidateMetadataOutcome.Dismissed) {
-        return HomeNextUpResolutionAttempt.conclusiveNone()
+        return HomeNextUpResolutionAttempt.conclusiveNone(imdbAliases)
     }
     if (metadataDecision.outcome == HomeNextUpCandidateMetadataOutcome.Transient) {
-        return HomeNextUpResolutionAttempt.transientFailure()
+        return HomeNextUpResolutionAttempt.transientFailure(imdbAliases)
     }
 
     val sortTimestamp = if (item.isReleaseAlert) {
@@ -1587,7 +1691,8 @@ private suspend fun resolveHomeNextUpCandidate(
         completedEntry.markedAtEpochMs
     }
     return HomeNextUpResolutionAttempt.success(
-        contentId to (sortTimestamp to item),
+        resolved = contentId to (sortTimestamp to item),
+        imdbIdByContentId = imdbAliases,
     )
 }
 
@@ -1625,14 +1730,19 @@ internal fun buildHomeContinueWatchingItems(
     sortMode: ContinueWatchingSortMode = ContinueWatchingSortMode.DEFAULT,
     todayIsoDate: String = "",
     cloudLibraryUiState: CloudLibraryUiState? = null,
+    imdbIdByContentId: Map<String, String> = emptyMap(),
 ): List<ContinueWatchingItem> {
-    val suppressedSeriesIds = nextUpSuppressedSeriesIds
-        ?: visibleEntries
-            .asSequence()
-            .filter { entry -> entry.parentMetaType.isSeriesTypeForContinueWatching() }
-            .map { entry -> entry.parentMetaId }
-            .filter(String::isNotBlank)
-            .toSet()
+    val suppressedSeriesIds = (
+        nextUpSuppressedSeriesIds
+            ?: visibleEntries
+                .asSequence()
+                .filter { entry -> entry.parentMetaType.isSeriesTypeForContinueWatching() }
+                .map { entry -> entry.parentMetaId }
+                .filter(String::isNotBlank)
+                .toSet()
+        ).mapTo(mutableSetOf()) { contentId ->
+        canonicalSeriesContentId(contentId, imdbIdByContentId)
+    }
 
     val candidates = buildList {
         addAll(
@@ -1652,7 +1762,8 @@ internal fun buildHomeContinueWatchingItems(
         )
         addAll(
             nextUpItemsBySeries.values.mapNotNull { (lastUpdatedEpochMs, item) ->
-                if (item.parentMetaId in suppressedSeriesIds) return@mapNotNull null
+                val seriesId = canonicalSeriesContentId(item.parentMetaId, imdbIdByContentId)
+                if (seriesId in suppressedSeriesIds) return@mapNotNull null
                 HomeContinueWatchingCandidate(
                     lastUpdatedEpochMs = lastUpdatedEpochMs,
                     item = item,
@@ -1671,7 +1782,8 @@ internal fun buildHomeContinueWatchingItems(
         )
         .filter { candidate -> candidate.item.shouldDisplayInContinueWatching() }
         .filter { candidate ->
-            val key = candidate.item.parentMetaId.ifBlank { candidate.item.videoId }
+            val key = canonicalSeriesContentId(candidate.item.parentMetaId, imdbIdByContentId)
+                .ifBlank { candidate.item.videoId }
             seen.add(key)
         }
 
@@ -1773,26 +1885,35 @@ private data class HomeNextUpCandidateResolution(
 private data class HomeNextUpResolutionAttempt(
     val resolved: Pair<String, Pair<Long, ContinueWatchingItem>>?,
     val isConclusive: Boolean,
+    val imdbIdByContentId: Map<String, String> = emptyMap(),
 ) {
     companion object {
         fun success(
             resolved: Pair<String, Pair<Long, ContinueWatchingItem>>,
+            imdbIdByContentId: Map<String, String> = emptyMap(),
         ): HomeNextUpResolutionAttempt =
             HomeNextUpResolutionAttempt(
                 resolved = resolved,
                 isConclusive = true,
+                imdbIdByContentId = imdbIdByContentId,
             )
 
-        fun conclusiveNone(): HomeNextUpResolutionAttempt =
+        fun conclusiveNone(
+            imdbIdByContentId: Map<String, String> = emptyMap(),
+        ): HomeNextUpResolutionAttempt =
             HomeNextUpResolutionAttempt(
                 resolved = null,
                 isConclusive = true,
+                imdbIdByContentId = imdbIdByContentId,
             )
 
-        fun transientFailure(): HomeNextUpResolutionAttempt =
+        fun transientFailure(
+            imdbIdByContentId: Map<String, String> = emptyMap(),
+        ): HomeNextUpResolutionAttempt =
             HomeNextUpResolutionAttempt(
                 resolved = null,
                 isConclusive = false,
+                imdbIdByContentId = imdbIdByContentId,
             )
     }
 }
