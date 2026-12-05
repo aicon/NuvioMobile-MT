@@ -180,17 +180,32 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         val resolvedAutoEngineState = remember(sourcePlaybackKey) {
             mutableStateOf<AndroidPlaybackEngine?>(null)
         }
-        if (!initialLoadCompleted || resolvedAutoEngineState.value == null) {
+        val sourceFilenameForEngine = playbackSourceFilename(
+            torrentFilename = activeTorrentFilename,
+            sourceFilename = activeSourceFilename ?: activeStreamFilename,
+            clientResolveFilename = activeStream?.clientResolve?.filename,
+            subtitleExtrasFilename = activeSubtitleExtras?.filename,
+            sourceUrl = playerSurfaceSourceUrl,
+        )
+        val responseContentType = responseHeader(activeSourceResponseHeaders, "Content-Type")
+        val responseContentDisposition = responseHeader(activeSourceResponseHeaders, "Content-Disposition")
+        // Keep looking until this source has started, unless the user already picked an engine.
+        if (!engineFailoverDisarmed && (!initialLoadCompleted || resolvedAutoEngineState.value == null)) {
+            if (!sourceFilenameForEngine.isNullOrBlank()) {
+                activeStreamFilename = sourceFilenameForEngine
+            }
             resolvedAutoEngineState.value = resolveAutoPlaybackEngine(
                 playbackEngineSetting = playerSettingsUiState.androidPlaybackEngine,
                 videoId = activeVideoId,
-                streamFilename = activeTorrentFilename ?: activeStreamFilename,
+                streamFilename = sourceFilenameForEngine,
                 streamName = activeStreamTitle,
                 streamDescription = activeStreamSubtitle,
                 contentTitle = title,
                 genres = playerMeta?.genres.orEmpty(),
                 country = playerMeta?.country,
                 streamUrl = playerSurfaceSourceUrl,
+                responseContentType = responseContentType,
+                responseContentDisposition = responseContentDisposition,
             )
         }
         val resolvedAutoEngine = resolvedAutoEngineState.value
@@ -234,6 +249,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                             controlsVisible = !playerControlsLocked
                         }
                     },
+                    onLegacyVideoContainer = { switchToLibmpvForLegacyContainer() },
                     onError = { message ->
                         if (!active.value || playbackKey != activePlaybackKey) return@PlatformPlayerSurface
                         if (message != null && tryRefreshCredentialedSourceAfterError(message)) {

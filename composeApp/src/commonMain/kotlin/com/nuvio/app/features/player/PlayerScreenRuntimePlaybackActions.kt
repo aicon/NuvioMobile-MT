@@ -142,6 +142,7 @@ internal fun PlayerScreenRuntime.resetIdentityStateIfNeeded() {
         engineFailoverTriggered = false
         engineFailoverDisarmed = false
         engineFailoverSourceIdentity = null
+        legacyContainerSwitchSourceIdentity = null
         playbackEngineOverride = null
         autoFetchedAddonSubtitlesForKey = null
     }
@@ -567,6 +568,36 @@ internal fun PlayerScreenRuntime.maybeFailoverPlaybackEngine(
             messageArgs = listOf(target.label),
         ),
     )
+    return true
+}
+
+/**
+ * Hands an AVI / XviD / DivX stream to libmpv as soon as the container or video track is known.
+ * Independent of the error-failover setting. A manual engine choice in this session, or a switch
+ * that already happened for this source, is left alone so playback cannot bounce forever.
+ * A stop event is emitted only when playback had already started, matching the snapshot reset
+ * the engine change performs for MediaTrail.
+ */
+internal fun PlayerScreenRuntime.switchToLibmpvForLegacyContainer(): Boolean {
+    if (engineFailoverDisarmed) return false
+    val sourceIdentity = activePlaybackIdentity
+    if (legacyContainerSwitchSourceIdentity == sourceIdentity) return false
+    val current = playerController?.playbackEngine
+        ?: playbackEngineOverride
+        ?: playerSettingsUiState.androidPlaybackEngine
+    if (current == AndroidPlaybackEngine.Libmpv) return false
+
+    legacyContainerSwitchSourceIdentity = sourceIdentity
+    if (previousIsPlaying) {
+        emitAddonPlayerEvent("stop")
+    }
+    flushWatchProgress()
+    if (initialSeekApplied) {
+        activeInitialPositionMs = playbackSnapshot.positionMs.coerceAtLeast(0L)
+        activeInitialProgressFraction = null
+    }
+    rememberCurrentTrackPreferenceForEngineSwitch(AndroidPlaybackEngine.Libmpv)
+    playbackEngineOverride = AndroidPlaybackEngine.Libmpv
     return true
 }
 

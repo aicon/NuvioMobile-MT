@@ -132,8 +132,16 @@ internal class PlayerScreenRuntime(
     )
     var activeStreamTitle by mutableStateOf(streamTitle)
     var activeStreamSubtitle by mutableStateOf(streamSubtitle)
-    // behaviorHints filename (or URL basename) for the auto engine resolver's HDR/DV detection.
-    var activeStreamFilename by mutableStateOf(sourceFilenameFromUrl(sourceUrl))
+    // Torrent name, behaviorHints, clientResolve, subtitle extras, then the URL basename.
+    var activeStreamFilename by mutableStateOf(
+        playbackSourceFilename(
+            torrentFilename = torrentFilename,
+            sourceFilename = args.sourceFilename ?: torrentFilename,
+            clientResolveFilename = args.stream?.clientResolve?.filename,
+            subtitleExtrasFilename = args.subtitleExtras?.filename,
+            sourceUrl = sourceUrl,
+        ),
+    )
     var activeProviderName by mutableStateOf(providerName)
     var activeProviderAddonId by mutableStateOf(providerAddonId)
     var activeStream by mutableStateOf(args.stream)
@@ -245,6 +253,7 @@ internal class PlayerScreenRuntime(
     var engineFailoverTriggered by mutableStateOf(false)
     var engineFailoverDisarmed by mutableStateOf(false)
     var engineFailoverSourceIdentity: String? = null
+    var legacyContainerSwitchSourceIdentity: String? = null
     var pendingEngineSwitchTrackPreference by mutableStateOf<PendingEngineSwitchTrackPreference?>(null)
     var audioTracks by mutableStateOf<List<AudioTrack>>(emptyList())
     var serverAudioTracks by mutableStateOf<List<AudioTrack>>(emptyList())

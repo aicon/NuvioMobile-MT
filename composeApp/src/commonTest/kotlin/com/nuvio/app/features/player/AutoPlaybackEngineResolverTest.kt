@@ -2,7 +2,9 @@ package com.nuvio.app.features.player
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class AutoPlaybackEngineResolverTest {
 
@@ -243,6 +245,106 @@ class AutoPlaybackEngineResolverTest {
     }
 
     @Test
+    fun tokenizedDebridUrlUsesTheAddonFilenameOnAutoAndSavedExoPlayer() {
+        val url = "https://debrid.example/d/ABCD1234?token=1"
+        assertEquals(
+            AndroidPlaybackEngine.Libmpv,
+            resolve(streamUrl = url, filename = "Oppenheimer.2023.BDRip.XviD-K83.avi"),
+        )
+        assertEquals(
+            AndroidPlaybackEngine.Libmpv,
+            resolve(
+                setting = AndroidPlaybackEngine.ExoPlayer,
+                streamUrl = url,
+                filename = "Oppenheimer.2023.BDRip.XviD-K83.avi",
+            ),
+        )
+        assertEquals(
+            "Oppenheimer.2023.BDRip.XviD-K83.avi",
+            playbackSourceFilename(
+                torrentFilename = null,
+                sourceFilename = "Oppenheimer.2023.BDRip.XviD-K83.avi",
+                clientResolveFilename = "other.mkv",
+                subtitleExtrasFilename = "extras.mp4",
+                sourceUrl = url,
+            ),
+        )
+        assertEquals(
+            "pack.avi",
+            playbackSourceFilename(
+                torrentFilename = "pack.avi",
+                sourceFilename = "ignored.mkv",
+                clientResolveFilename = null,
+                subtitleExtrasFilename = null,
+                sourceUrl = url,
+            ),
+        )
+        assertEquals(
+            "client.xvid.avi",
+            playbackSourceFilename(
+                torrentFilename = null,
+                sourceFilename = null,
+                clientResolveFilename = "client.xvid.avi",
+                subtitleExtrasFilename = "extras.mkv",
+                sourceUrl = url,
+            ),
+        )
+    }
+
+    @Test
+    fun divxTokenAndAviHeadersSelectLibmpv() {
+        assertEquals(AndroidPlaybackEngine.Libmpv, resolve(filename = "release.divx.mkv"))
+        assertEquals(AndroidPlaybackEngine.Libmpv, resolve(streamName = "DivX"))
+        assertEquals(
+            AndroidPlaybackEngine.Libmpv,
+            resolve(
+                setting = AndroidPlaybackEngine.ExoPlayer,
+                streamUrl = "https://debrid.example/d/ABCD1234",
+                responseContentType = "video/x-msvideo",
+            ),
+        )
+        assertEquals(
+            AndroidPlaybackEngine.Libmpv,
+            resolve(
+                setting = AndroidPlaybackEngine.ExoPlayer,
+                responseContentType = "video/avi",
+                responseContentDisposition = "attachment; filename=\"film.avi\"",
+            ),
+        )
+        assertEquals("film.avi", contentDispositionFilename("attachment; filename=\"film.avi\""))
+    }
+
+    @Test
+    fun hdripAndDvdripAviStillSelectLibmpvAndRealHdrStaysOnExoPlayer() {
+        assertEquals(
+            AndroidPlaybackEngine.Libmpv,
+            resolve(setting = AndroidPlaybackEngine.ExoPlayer, filename = "Movie.2020.HDRip.XviD.avi"),
+        )
+        assertEquals(
+            AndroidPlaybackEngine.Libmpv,
+            resolve(setting = AndroidPlaybackEngine.ExoPlayer, filename = "Movie.2020.DVDRip.DivX.avi"),
+        )
+        assertEquals(
+            AndroidPlaybackEngine.ExoPlayer,
+            resolve(filename = "Movie.2020.HDRip.XviD.avi", title = "Movie HDR10"),
+        )
+        assertNull(
+            resolve(setting = AndroidPlaybackEngine.ExoPlayer, filename = "Movie.avi", title = "Dolby Vision"),
+        )
+    }
+
+    @Test
+    fun mpeg4Part2AndXvidTracksRequireLibmpvButAvcDoesNot() {
+        assertTrue(videoSampleRequiresLibmpv("video/mp4v-es", null))
+        assertTrue(videoSampleRequiresLibmpv("video/avi", null))
+        assertTrue(videoSampleRequiresLibmpv("video/mp4", "mp4v.20.9"))
+        assertTrue(videoSampleRequiresLibmpv("video/mp4", "xvid"))
+        assertTrue(videoSampleRequiresLibmpv(null, "DX50", "DivX"))
+        assertFalse(videoSampleRequiresLibmpv("video/mp4", "avc1.640028"))
+        assertFalse(videoSampleRequiresLibmpv("video/hevc", "hvc1"))
+    }
+
+    @Test
     fun savedExoPlayerYieldsToLibmpvForAviUnlessHdr() {
         assertEquals(
             AndroidPlaybackEngine.Libmpv,
@@ -270,6 +372,8 @@ class AutoPlaybackEngineResolverTest {
         genres: List<String> = emptyList(),
         country: String? = null,
         streamUrl: String? = null,
+        responseContentType: String? = null,
+        responseContentDisposition: String? = null,
     ): AndroidPlaybackEngine? = resolveAutoPlaybackEngine(
         playbackEngineSetting = setting,
         videoId = videoId,
@@ -280,5 +384,7 @@ class AutoPlaybackEngineResolverTest {
         genres = genres,
         country = country,
         streamUrl = streamUrl,
+        responseContentType = responseContentType,
+        responseContentDisposition = responseContentDisposition,
     )
 }

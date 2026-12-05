@@ -194,8 +194,20 @@ internal fun normalizeMimeType(contentType: String?): String? {
         "video/mkv",
         "audio/mkv" -> MimeTypes.VIDEO_MATROSKA
 
+        "video/avi",
+        "video/msvideo",
+        "video/x-msvideo" -> MimeTypes.VIDEO_AVI
+
         else -> null
     }
+}
+
+internal fun isAviContainerMime(mimeType: String?): Boolean {
+    val normalized = mimeType?.substringBefore(';')?.trim()?.lowercase(Locale.US) ?: return false
+    return normalized == MimeTypes.VIDEO_AVI.lowercase(Locale.US) ||
+        normalized == "video/avi" ||
+        normalized == "video/msvideo" ||
+        normalized == "video/x-msvideo"
 }
 
 private fun inferMimeTypeFromPath(path: String?): String? {

@@ -173,8 +173,13 @@ internal fun PlayerScreenRuntime.stopActiveP2pStream() {
  * (query string stripped, only when it looks like a file with an extension).
  */
 internal fun streamPlaybackFilename(stream: StreamItem, url: String): String? =
-    stream.behaviorHints.filename?.takeIf { it.isNotBlank() }
-        ?: sourceFilenameFromUrl(url)
+    playbackSourceFilename(
+        torrentFilename = null,
+        sourceFilename = stream.behaviorHints.filename,
+        clientResolveFilename = stream.clientResolve?.filename,
+        subtitleExtrasFilename = null,
+        sourceUrl = url,
+    )
 
 internal fun sourceFilenameFromUrl(url: String?): String? =
     url?.substringBefore('?')?.substringAfterLast('/')

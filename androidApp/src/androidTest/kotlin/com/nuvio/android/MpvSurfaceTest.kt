@@ -49,6 +49,7 @@ class MpvSurfaceTest {
                         onControllerReady = { controller = it },
                         onSnapshot = { snapshot = it },
                         onError = { playbackError = it },
+                        onLegacyVideoContainer = { false },
                     )
                 }
             }

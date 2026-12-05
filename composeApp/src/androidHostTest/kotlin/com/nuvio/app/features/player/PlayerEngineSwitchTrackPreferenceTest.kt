@@ -296,6 +296,35 @@ class PlayerEngineSwitchTrackPreferenceTest {
     }
 
     @Test
+    fun legacyContainerSwitchesToLibmpvWithoutTheErrorFailoverSetting() {
+        val runtime = runtime()
+        runtime.playerController = FakeController(playbackEngine = AndroidPlaybackEngine.ExoPlayer)
+        runtime.playerSettingsUiState = runtime.playerSettingsUiState.copy(
+            autoSwitchPlaybackEngineOnError = false,
+        )
+
+        assertTrue(runtime.switchToLibmpvForLegacyContainer())
+        assertEquals(AndroidPlaybackEngine.Libmpv, runtime.playbackEngineOverride)
+        assertFalse(runtime.switchToLibmpvForLegacyContainer())
+    }
+
+    @Test
+    fun legacyContainerSwitchStopsAfterAManualEngineChoiceOrWhenAlreadyOnLibmpv() {
+        val manual = runtime()
+        manual.playerController = FakeController(playbackEngine = AndroidPlaybackEngine.ExoPlayer)
+        manual.switchPlaybackEngine()
+        manual.playbackEngineOverride = AndroidPlaybackEngine.ExoPlayer
+
+        assertFalse(manual.switchToLibmpvForLegacyContainer())
+        assertEquals(AndroidPlaybackEngine.ExoPlayer, manual.playbackEngineOverride)
+
+        val libmpv = runtime()
+        libmpv.playerController = FakeController(playbackEngine = AndroidPlaybackEngine.Libmpv)
+        assertFalse(libmpv.switchToLibmpvForLegacyContainer())
+        assertNull(libmpv.playbackEngineOverride)
+    }
+
+    @Test
     fun autoFailoverCapturesTheCurrentSelection() {
         val runtime = runtime()
         runtime.playerController = FakeController(

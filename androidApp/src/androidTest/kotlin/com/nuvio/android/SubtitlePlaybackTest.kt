@@ -87,6 +87,7 @@ class SubtitlePlaybackTest {
                         onControllerReady = { controller = it; it.applySubtitleStyle(style) },
                         onSnapshot = { snapshot = it },
                         onError = { error = it },
+                        onLegacyVideoContainer = { false },
                     )
                 }
             }

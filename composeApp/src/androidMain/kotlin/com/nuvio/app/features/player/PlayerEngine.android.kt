@@ -129,6 +129,7 @@ actual fun PlatformPlayerSurface(
     onControllerReady: (PlayerEngineController) -> Unit,
     onSnapshot: (PlayerPlaybackSnapshot) -> Unit,
     onError: (String?) -> Unit,
+    onLegacyVideoContainer: () -> Boolean,
 ) {
     val playerSettings = remember {
         PlayerSettingsRepository.ensureLoaded()
@@ -149,7 +150,23 @@ actual fun PlatformPlayerSurface(
     }
 
     when (activeEngine) {
-        ResolvedAndroidPlaybackEngine.ExoPlayer -> ExoPlayerSurface(
+        ResolvedAndroidPlaybackEngine.ExoPlayer -> {
+            val inferredContainerMime = remember(sourceUrl, sourceResponseHeaders, streamType) {
+                playbackMediaItemFromUrl(
+                    url = sourceUrl,
+                    responseHeaders = sourceResponseHeaders,
+                    streamType = streamType,
+                ).localConfiguration?.mimeType
+            }
+            var legacyHandoffDeclined by remember(sourceUrl, inferredContainerMime) { mutableStateOf(false) }
+            val handoffLegacyContainer = isAviContainerMime(inferredContainerMime) && !legacyHandoffDeclined
+            if (handoffLegacyContainer) {
+                LaunchedEffect(sourceUrl, inferredContainerMime) {
+                    if (!onLegacyVideoContainer()) {
+                        legacyHandoffDeclined = true
+                    }
+                }
+            } else ExoPlayerSurface(
             sourceUrl = sourceUrl,
             sourceAudioUrl = sourceAudioUrl,
             sourceHeaders = sourceHeaders,
@@ -167,7 +184,9 @@ actual fun PlatformPlayerSurface(
             onControllerReady = onControllerReady,
             onSnapshot = onSnapshot,
             onError = onError,
-        )
+            onLegacyVideoContainer = onLegacyVideoContainer,
+            )
+        }
         ResolvedAndroidPlaybackEngine.Libmpv -> {
             LaunchedEffect(initialPositionRequestKey) {
                 initialPositionRequestKey?.let { key ->
@@ -226,11 +245,13 @@ private fun ExoPlayerSurface(
     onControllerReady: (PlayerEngineController) -> Unit,
     onSnapshot: (PlayerPlaybackSnapshot) -> Unit,
     onError: (String?) -> Unit,
+    onLegacyVideoContainer: () -> Boolean,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val latestOnSnapshot = rememberUpdatedState(onSnapshot)
     val latestOnError = rememberUpdatedState(onError)
+    val latestOnLegacyVideoContainer = rememberUpdatedState(onLegacyVideoContainer)
     val latestOnInitialPositionHandled = rememberUpdatedState(onInitialPositionHandled)
     val latestPlayWhenReady = rememberUpdatedState(playWhenReady)
     val coroutineScope = rememberCoroutineScope()
@@ -763,6 +784,12 @@ private fun ExoPlayerSurface(
                         val probedMime = withContext(Dispatchers.IO) {
                             probeMimeType(sourceUrl, sanitizedSourceHeaders)
                         }
+                        if (probedMime != null && isAviContainerMime(probedMime)) {
+                            if (!latestOnLegacyVideoContainer.value()) {
+                                reportPlayerError(error)
+                            }
+                            return@launch
+                        }
                         if (probedMime != null) {
                             Log.d(TAG, "Playback failed with source error. Probed MIME type: $probedMime. Retrying...")
                             resolvedMediaItem = resolvedMediaItem.buildUpon()
@@ -847,6 +874,9 @@ private fun ExoPlayerSurface(
             }
 
             override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                if (tracks.hasLegacyVideoSample() && latestOnLegacyVideoContainer.value()) {
+                    return
+                }
                 Log.d(TAG, "onTracksChanged: ${tracks.groups.size} groups total")
                 exoPlayer.logCurrentTracks("onTracksChanged")
                 pendingAudioTrackSelection.firstOrNull()?.let { selection ->
@@ -2378,6 +2408,15 @@ private fun ExoPlayer.restoreTrackSelection(selection: TrackSelectionSnapshot): 
 
     return selectTrackByIndex(selection.trackType, selection.index)
 }
+
+private fun androidx.media3.common.Tracks.hasLegacyVideoSample(): Boolean =
+    groups.any { group ->
+        group.type == androidx.media3.common.C.TRACK_TYPE_VIDEO &&
+            (0 until group.length).any { index ->
+                val format = group.getTrackFormat(index)
+                videoSampleRequiresLibmpv(format.sampleMimeType, format.codecs, format.label)
+            }
+    }
 
 private fun PlaybackException.isDecoderFailure(): Boolean =
     errorCode in setOf(
