@@ -5,10 +5,11 @@ import com.nuvio.app.features.calendar.CalendarSeries
 import com.nuvio.app.features.calendar.PREMIERE_LEAD_MS
 import com.nuvio.app.features.calendar.PREMIERE_WINDOW_MS
 import com.nuvio.app.features.calendar.premiereEpisode
+import com.nuvio.app.features.calendar.videoSeriesId
 import com.nuvio.app.features.watchprogress.ContinueWatchingItem
 import com.nuvio.app.features.watchprogress.buildContinueWatchingEpisodeSubtitle
 import com.nuvio.app.features.watchprogress.canonicalSeriesContentId
-import com.nuvio.app.features.watchprogress.nextUpDismissKey
+import com.nuvio.app.features.watchprogress.isNextUpDismissed
 
 internal const val PREMIERE_REFRESH_DELAY_MS = 5_000L
 internal const val PREMIERE_RECHECK_MARGIN_MS = 1_000L
@@ -29,7 +30,7 @@ internal fun libraryPremiereItems(
         showUnairedNextUp && releasedAt - nowMs <= PREMIERE_LEAD_MS
     }
     if (!inWindow) return@mapNotNull null
-    if (nextUpDismissKey(entry.contentId, 1, 0) in dismissedNextUpKeys) return@mapNotNull null
+    if (isNextUpDismissed(entry.contentId, 1, 0, dismissedNextUpKeys)) return@mapNotNull null
     val item = ContinueWatchingItem(
         parentMetaId = entry.contentId,
         parentMetaType = entry.contentType,
@@ -79,6 +80,46 @@ internal fun Map<String, Pair<Long, ContinueWatchingItem>>.withLibraryPremieres(
         id !in this && canonicalId !in occupied && itemId !in occupied
     }
     return if (added.isEmpty()) this else this + added
+}
+
+internal fun List<ContinueWatchingItem>.withoutShownPremieres(): List<ContinueWatchingItem> {
+    if (none { it.isPremiere }) return this
+    val shown = filterNot { it.isPremiere }
+    val shownIds = shown.flatMapTo(HashSet()) { it.premiereMatchIds() }
+    val shownByName by lazy(LazyThreadSafetyMode.NONE) { shown.groupBy { normalizePremiereName(it.title) } }
+    return filterNot { item ->
+        if (!item.isPremiere) return@filterNot false
+        val id = item.parentMetaId
+        if (id in shownIds) return@filterNot true
+        val name = normalizePremiereName(item.title)
+        val namespace = idNamespace(id)
+        name.isNotEmpty() && shownByName[name].orEmpty().any { other ->
+            namespace == null || other.premiereMatchIds().none { it != id && idNamespace(it) == namespace }
+        }
+    }
+}
+
+private fun ContinueWatchingItem.premiereMatchIds(): Set<String> = setOfNotNull(parentMetaId, videoSeriesId(videoId))
+
+private fun idNamespace(id: String): String? = when {
+    id.startsWith("tt") -> "imdb"
+    ':' in id -> id.substringBefore(':').lowercase()
+    else -> null
+}
+
+internal fun normalizePremiereName(name: String?): String {
+    val builder = StringBuilder()
+    var pendingSpace = false
+    name.orEmpty().lowercase().forEach { char ->
+        if (char.isLetterOrDigit()) {
+            if (pendingSpace && builder.isNotEmpty()) builder.append(' ')
+            pendingSpace = false
+            builder.append(char)
+        } else {
+            pendingSpace = true
+        }
+    }
+    return builder.toString()
 }
 
 internal fun nextLibraryPremiereChangeMs(series: List<CalendarSeries>, nowMs: Long): Long? =
