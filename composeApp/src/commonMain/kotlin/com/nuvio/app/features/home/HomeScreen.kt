@@ -1150,6 +1150,7 @@ fun HomeScreen(
                                 stretchPx = { heroStretchState.stretchPx },
                                 showImdbRating = homeHeroState.showImdbRating,
                                 showMdbListRatings = homeHeroState.showMdbListRatings,
+                                ratingOrder = homeHeroState.ratingOrder,
                                 onItemClick = onPosterClick,
                             )
 
