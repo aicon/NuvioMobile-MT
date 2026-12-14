@@ -83,13 +83,23 @@ internal val traktTestJson = Json { ignoreUnknownKeys = true; encodeDefaults = f
 internal class MemoryTraktSyncStore : TraktSyncPayloadStore {
     var profile = 1
     val payloads = mutableMapOf<Int, String>()
+    val playback = mutableMapOf<Int, String>()
     var saves = 0
+    var playbackSaves = 0
 
-    override fun load(): String? = payloads[profile]
+    override fun load(profileId: Int): String? = payloads[profileId]
 
-    override fun save(payload: String) {
+    override fun save(profileId: Int, payload: String) {
         saves += 1
-        if (payload.isEmpty()) payloads.remove(profile) else payloads[profile] = payload
+        if (payload.isEmpty()) payloads.remove(profileId) else payloads[profileId] = payload
+        playback.remove(profileId)
+    }
+
+    override fun loadPlayback(profileId: Int): String? = playback[profileId]
+
+    override fun savePlayback(profileId: Int, payload: String) {
+        playbackSaves += 1
+        playback[profileId] = payload
     }
 
     fun seed(snapshot: TraktSyncSnapshot, profileId: Int = profile) {
@@ -129,6 +139,7 @@ internal fun resetTraktSyncRepository(
 ): MemoryTraktSyncStore {
     val store = MemoryTraktSyncStore()
     TraktSyncRepository.storage = store
+    TraktSyncRepository.activeProfileId = { store.profile }
     TraktSyncRepository.clearLocalState()
     TraktSyncRepository.engine = TraktSyncEngine(remote, now)
     TraktSyncRepository.isAuthenticated = { authenticated }
