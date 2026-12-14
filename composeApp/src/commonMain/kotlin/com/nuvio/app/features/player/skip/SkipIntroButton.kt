@@ -12,6 +12,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
@@ -38,7 +39,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -58,11 +58,6 @@ import nuvio.composeapp.generated.resources.player_skip_recap
 import nuvio.composeapp.generated.resources.player_skip_movie_credits
 import nuvio.composeapp.generated.resources.player_skip_to_post_credits
 import org.jetbrains.compose.resources.stringResource
-import kotlinx.coroutines.withContext
-
-private object FixedMotionDurationScale : MotionDurationScale {
-    override val scaleFactor: Float = 1f
-}
 
 @Composable
 fun SkipIntroButton(
@@ -109,15 +104,13 @@ fun SkipIntroButton(
 
     LaunchedEffect(shouldShow, autoHidden, controlsVisible) {
         if (shouldShow && !autoHidden && !controlsVisible) {
-            withContext(FixedMotionDurationScale) {
-                progress.animateTo(
-                    1f,
-                    animationSpec = tween(
-                        durationMillis = ((1f - progress.value) * 10000).toInt().coerceAtLeast(1),
-                        easing = LinearEasing,
-                    ),
-                )
-            }
+            progress.animateTo(
+                1f,
+                animationSpec = tween(
+                    durationMillis = ((1f - progress.value) * 10000).toInt().coerceAtLeast(1),
+                    easing = LinearEasing,
+                ),
+            )
             autoHidden = true
         }
     }
@@ -138,6 +131,10 @@ fun SkipIntroButton(
     val containerColor by animateColorAsState(
         targetValue = if (!emphasized) Color(0xFF1E1E1E).copy(alpha = 0.85f) else MaterialTheme.colorScheme.primary,
         label = "skip_intro_container",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (!emphasized) Color.Transparent else Color(0xFF938F99),
+        label = "skip_intro_border",
     )
     val contentColor by animateColorAsState(
         targetValue = if (!emphasized) Color.White else MaterialTheme.colorScheme.onPrimary,
@@ -170,6 +167,8 @@ fun SkipIntroButton(
                     alpha = contentAlpha
                     compositingStrategy = CompositingStrategy.ModulateAlpha
                 }
+                .border(3.dp, borderColor, RoundedCornerShape(19.dp))
+                .padding(3.dp)
                 .clip(shape)
                 .background(containerColor)
                 .pointerInput(swipeEnabled, dismissThreshold) {
