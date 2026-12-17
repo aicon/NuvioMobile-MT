@@ -360,11 +360,14 @@ internal object TraktScrobbleRepository : TrackingScrobbler {
         )
 
         if (action == "stop") {
-            runCatching { TraktProgressRepository.invalidateAndRefresh() }
-                .onFailure { error ->
-                    if (error is CancellationException) throw error
-                    log.w { "Failed to refresh Trakt progress after stop: ${error.message}" }
-                }
+            runCatching {
+                TraktSyncRepository.refreshAsync(
+                    com.nuvio.app.features.tracking.TrackingRefreshIntent.INVALIDATED,
+                )
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                log.w { "Failed to refresh Trakt sync after stop: ${error.message}" }
+            }
         }
         return true
     }

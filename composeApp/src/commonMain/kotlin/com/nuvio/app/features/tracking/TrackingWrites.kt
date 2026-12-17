@@ -1,5 +1,8 @@
 package com.nuvio.app.features.tracking
 
+/** Shared completion bar for player and tracker scrobblers (percent of duration). */
+internal const val TRACKING_COMPLETION_BAR_PERCENT = 80.0
+
 enum class TrackingListStatus(val wireValue: String) {
     WATCHING("watching"),
     PLAN_TO_WATCH("plantowatch"),
@@ -32,6 +35,8 @@ data class TrackingHistoryItem(
 data class TrackingScrobbleEvent(
     val media: TrackingMediaReference,
     val progressPercent: Double,
+    /** Collapses a repeated stop on the same player run; 0 means no identity. */
+    val playbackId: Long = 0L,
 )
 
 data class TrackingMutationResult(
