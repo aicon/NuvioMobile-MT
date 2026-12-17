@@ -245,7 +245,7 @@ class UsenetJvmParityTest {
                 ?.takeIf { it.scheme == "http" || it.scheme == "https" }?.toString()
             // OkHttp wrote a non-ASCII host in punycode; NZB links name their hosts in ASCII.
             if (jvm != null && Regex("://([^/?#]*)").find(jvm)!!.groupValues[1].contains("xn--") && "xn--" !in link) continue
-            val common = httpUrlOrNull(indexer.endpoint)?.resolveLink(link)
+            val common = httpUrlOrNull(indexer.endpoint)?.resolve(link)?.toString()
             differences.check(jvm, common, "$apiUrl -> $link")
         }
         differences.assertNone()
