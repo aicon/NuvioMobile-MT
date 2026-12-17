@@ -1248,7 +1248,6 @@ fun MetaDetailsScreen(
                                             )
                                         }
                                     }
-                                }
 
                                     configuredMetaSectionItems(
                                         settings = if (useTabletLayout) {
