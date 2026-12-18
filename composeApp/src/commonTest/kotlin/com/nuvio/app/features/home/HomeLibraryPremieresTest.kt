@@ -65,7 +65,7 @@ class HomeLibraryPremieresTest {
 
     @Test
     fun premiereDoesNotRepeatASeriesAlreadyInProgressOrKnownByAnotherId() {
-        val premieres = items(series("tmdb:1", "2026-11-20"), series("tt2", "2026-11-21"))
+        val premieres = items(series("tmdb:1", "2026-11-28"), series("tt2", "2026-11-29"))
         val shown = mapOf(
             "tt1" to (now to premieres.getValue("tmdb:1").second.copy(parentMetaId = "tt1", isPremiere = false)),
         )
