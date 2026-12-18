@@ -89,6 +89,7 @@ import com.nuvio.app.features.watchprogress.canonicalSeriesContentId
 import com.nuvio.app.features.watchprogress.imdbAliasesForContent
 import com.nuvio.app.features.watchprogress.isMalformedNextUpSeedContentId
 import com.nuvio.app.features.watchprogress.isNextUpDismissed
+import com.nuvio.app.features.watchprogress.normalizeDismissedNextUpKey
 import com.nuvio.app.features.watchprogress.isSeriesTypeForContinueWatching
 import com.nuvio.app.features.watchprogress.watchProgressTypesCanCollapse
 import com.nuvio.app.features.watchprogress.parseReleaseDateToEpochMs
