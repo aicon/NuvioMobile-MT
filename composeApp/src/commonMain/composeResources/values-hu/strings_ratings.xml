@@ -15,4 +15,5 @@
     <string name="settings_tracking_ratings_off_description">Elrejti az értékelés gombot.</string>
     <string name="settings_tracking_ratings_simkl_description">Filmeket és sorozatokat értékelhetsz. Ha a cím még nincs a Simkl-listáidon, az értékelés felveszi őket.</string>
     <string name="settings_tracking_ratings_mdblist_description">Filmeket, sorozatokat és részeket értékelhetsz.</string>
+    <string name="settings_tracking_ratings_trakt_description">Filmeket, sorozatokat és epizódokat értékelhetsz.</string>
 </resources>

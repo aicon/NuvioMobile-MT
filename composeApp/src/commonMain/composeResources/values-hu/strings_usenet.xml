@@ -2,6 +2,7 @@
     <string name="compose_settings_page_usenet">Usenet</string>
     <string name="settings_licenses_attributions_usenet_title">Nuvio-MT Usenet-motor</string>
     <string name="settings_licenses_attributions_usenet_body">NZB-kiadásokat streamel az NNTP-szolgáltatóidtól. Különálló programként fut ezen az eszközön; a harmadik felektől származó összetevők licencszövegei az alkalmazással együtt érkeznek.</string>
+    <string name="settings_licenses_attributions_usenet_body_ios">NZB-kiadásokat streamel az NNTP-szolgáltatóidtól. Be van építve az alkalmazásba; a harmadik felektől származó nyilatkozatok a tárolójában találhatók.</string>
     <string name="settings_licenses_attributions_usenet_license">GNU General Public License v3.0</string>
     <string name="settings_integrations_usenet_description">Szolgáltatók, indexelők, lejátszás és diagnosztika</string>
     <string name="usenet_builtin_addon_title">Beépített Usenet</string>
@@ -416,5 +417,7 @@
     <string name="usenet_provider_tune_data">Letöltött tesztadat: %1$s</string>
     <string name="usenet_provider_tune_test_data">Nem sikerült letölteni a tesztadatot. Ellenőrizd az internetkapcsolatot, és próbáld újra.</string>
     <string name="usenet_provider_tune_missing">Ennél a szolgáltatónál nincsenek meg a tesztcikkek, ezért a sebessége nem mérhető.</string>
+    <string name="usenet_stream_formatter">Debrid-formázás használata</string>
+    <string name="usenet_stream_formatter_description">Minden találat a Debrid menü Formázás sablonjaival jelenik meg a szokásos részletek helyett, ugyanúgy, mint a Debrid-források.</string>
     <string name="usenet_provider_tune_too_slow">Túl kevés adat érkezett a sebesség méréséhez. Próbáld újra később.</string>
 </resources>
