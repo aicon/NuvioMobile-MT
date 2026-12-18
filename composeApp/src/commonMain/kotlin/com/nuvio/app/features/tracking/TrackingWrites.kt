@@ -58,7 +58,13 @@ data class TrackingHistoryItem(
 data class TrackingScrobbleEvent(
     val media: TrackingMediaReference,
     val progressPercent: Double,
-    /** Collapses a repeated stop on the same player run; 0 means no identity. */
+    /**
+     * Identifies one run of the player for the item.
+     *
+     * A tracker that records a watch on a stop uses it to collapse a completion it already recorded
+     * when the same playback ends again after a pause, without suppressing a later, separate viewing.
+     * Zero means the caller has no playback identity, and nothing is collapsed.
+     */
     val playbackId: Long = 0L,
     /**
      * Where the content really ends, in percent of its duration, when IntroDB knows the credits.
@@ -86,14 +92,6 @@ data class TrackingScrobbleEvent(
      */
     val hasPlaybackSession: Boolean = false,
     val startProgressPercent: Double? = null,
-    /**
-     * Identifies one run of the player for the item.
-     *
-     * A tracker that records a watch on a stop uses it to collapse a completion it already recorded
-     * when the same playback ends again after a pause, without suppressing a later, separate viewing.
-     * Zero means the caller has no playback identity, and nothing is collapsed.
-     */
-    val playbackId: Long = 0L,
 )
 
 data class TrackingMutationResult(
