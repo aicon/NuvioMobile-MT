@@ -715,10 +715,11 @@ class SeriesContinuityTest {
             ),
             watchedRecords = emptyList(),
             todayIsoDate = "2026-03-30",
+            allowRewatch = true,
         )
 
         assertNotNull(action)
-        assertEquals("Watch again S1E1", action.label)
+        assertEquals("Watch again S1 E1", action.label)
         assertEquals(1, action.seasonNumber)
         assertEquals(1, action.episodeNumber)
         assertEquals("show:1:1", action.videoId)
@@ -740,6 +741,7 @@ class SeriesContinuityTest {
             ),
             watchedRecords = emptyList(),
             todayIsoDate = "2026-03-30",
+            allowRewatch = true,
         )
 
         assertNotNull(action)
@@ -752,7 +754,7 @@ class SeriesContinuityTest {
     fun decideSeriesPrimaryAction_watch_again_waits_for_an_unaired_next_episode() {
         val withUnairedNext = listOf(
             WatchingReleasedEpisode(videoId = "ep1", seasonNumber = 1, episodeNumber = 1, title = "S1E1", releasedDate = "2026-01-01"),
-            WatchingReleasedEpisode(videoId = "ep2", seasonNumber = 2, episodeNumber = 1, title = "S2E1", releasedDate = "2026-12-01"),
+            WatchingReleasedEpisode(videoId = "ep2", seasonNumber = 2, episodeNumber = 1, title = "S2E1", releasedDate = "2027-12-01"),
         )
         val action = decideSeriesPrimaryAction(
             content = show,
@@ -762,10 +764,11 @@ class SeriesContinuityTest {
             ),
             watchedRecords = emptyList(),
             todayIsoDate = "2026-03-30",
+            allowRewatch = true,
         )
 
         assertNotNull(action)
-        assertEquals("Watch again S1E1", action.label)
+        assertEquals("Watch again S1 E1", action.label)
         assertEquals("show:1:1", action.videoId)
     }
 
@@ -789,7 +792,7 @@ class SeriesContinuityTest {
         )
 
         assertNotNull(action)
-        assertEquals("Next Up • S1E2", action.label)
+        assertEquals("Next Up • S1 E2", action.label)
         assertEquals("show:1:2", action.videoId)
         assertFalse(action.isWatchAgain)
     }
@@ -809,12 +812,13 @@ class SeriesContinuityTest {
                 WatchingWatchedRecord(content = show, seasonNumber = 1, episodeNumber = 2, markedAtEpochMs = 200L),
             ),
             todayIsoDate = "2026-03-30",
+            allowRewatch = true,
             rewatchSeasonNumber = 1,
             rewatchEpisodeNumber = 2,
         )
 
         assertNotNull(action)
-        assertEquals("Watch again S1E1", action.label)
+        assertEquals("Watch again S1 E1", action.label)
         assertEquals("show:1:1", action.videoId)
     }
 }
